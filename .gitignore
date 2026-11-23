@@ -51,7 +51,8 @@ db.sqlite3
 db.sqlite3-journal
 /media/
 /staticfiles/
-/static/
+# /static/ НЕ игнорируем: там лежат исходные статика и ассеты шаблона,
+# а собранная статика для деплоя складывается в /staticfiles/.
 
 # --- Git ---
 /.git/
