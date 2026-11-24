@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load product_tags %}
 
 {% block title %}
     {% if selected_category %}{{ selected_category.name }}{% else %}Каталог{% endif %} — Hop &amp; Barley
@@ -86,8 +87,10 @@
                             <div class="card__meta">
                                 <span class="card__price">{{ product.price|floatformat:2 }} ₽</span>
                                 {% if product.reviews_count %}
-                                    <span class="card__rating">★ {{ product.rating_avg|floatformat:1 }}
-                                        ({{ product.reviews_count }})</span>
+                                    <span class="card__rating">
+                                        {% stars product.rating_avg %}
+                                        {{ product.rating_avg|floatformat:1 }} ({{ product.reviews_count }})
+                                    </span>
                                 {% else %}
                                     <span class="card__rating card__rating--empty">нет отзывов</span>
                                 {% endif %}

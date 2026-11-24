@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load product_tags %}
 
 {% block title %}{{ product.name }} — Hop &amp; Barley{% endblock %}
 
@@ -33,7 +34,8 @@
 
             <p class="product__rating">
                 {% if product.reviews_count %}
-                    ★ {{ product.rating_avg|floatformat:1 }} из 5 · отзывов: {{ product.reviews_count }}
+                    {% stars product.rating_avg %}
+                    {{ product.rating_avg|floatformat:1 }} из 5 · отзывов: {{ product.reviews_count }}
                 {% else %}
                     Отзывов пока нет
                 {% endif %}
@@ -62,7 +64,7 @@
             <article class="review">
                 <header class="review__head">
                     <strong class="review__author">{{ review.user }}</strong>
-                    <span class="review__rating">{{ review.rating }}/5</span>
+                    <span class="review__rating">{% stars review.rating %}</span>
                     <time class="review__date">{{ review.created_at|date:"d.m.Y" }}</time>
                 </header>
                 {% if review.comment %}

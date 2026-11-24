@@ -54,9 +54,6 @@ db.sqlite3-journal
 # /static/ НЕ игнорируем: там лежат исходные статика и ассеты шаблона,
 # а собранная статика для деплоя складывается в /staticfiles/.
 
-# --- Git ---
-/.git/
-
 # --- IDE (PyCharm, VS Code) ---
 /.idea/
 /.vscode/
@@ -68,4 +65,7 @@ db.sqlite3-journal
 .DS_Store
 Thumbs.db
 desktop.ini
-/products/migrations/
+
+# ВАЖНО: миграции Django НЕ игнорируем — они часть кода.
+# Без них не развернуть базу (migrate) и не собрать проект у проверяющего.
+# Файлы вида */migrations/0*.py должны попадать в git.
