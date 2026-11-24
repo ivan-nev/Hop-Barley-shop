@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -31,7 +32,13 @@ class Category(models.Model):
     """Категория товаров. Поддерживает вложенность через ``parent``."""
 
     name = models.CharField("название", max_length=100)
-    slug = models.SlugField("slug", max_length=255, unique=True, blank=True)
+    slug = models.SlugField(
+        "slug",
+        max_length=255,
+        unique=True,
+        blank=True,
+        allow_unicode=True,
+    )
     parent = models.ForeignKey(
         "self",
         verbose_name="родительская категория",
@@ -61,7 +68,27 @@ class Category(models.Model):
 
     def get_absolute_url(self) -> str:
         """Ссылка на каталог с фильтром по этой категории."""
-        return f"{reverse('products:product-list')}?category={self.slug}"
+        query = urlencode({"category": self.slug})
+        return f"{reverse('products:product-list')}?{query}"
+
+    def descendant_ids(self) -> list[int]:
+        """ID этой категории и всех вложенных в неё подкатегорий.
+
+        Нужно для фильтра каталога: выбрав «Напитки», пользователь ожидает
+        увидеть и товары из «Чай» и «Кофе», а не пустой список.
+
+        :return: список ID, начиная с собственного.
+        """
+        ids = [self.pk]
+        frontier = [self.pk]
+        while frontier:
+            frontier = list(
+                Category.objects.filter(parent_id__in=frontier).values_list(
+                    "pk", flat=True
+                )
+            )
+            ids.extend(frontier)
+        return ids
 
     def __str__(self) -> str:
         if self.parent_id:
@@ -91,12 +118,77 @@ class ProductQuerySet(models.QuerySet):
             reviews_count=Count("reviews", distinct=True),
         )
 
+    def search(self, query: str | None) -> ProductQuerySet:
+        """Ищет товары по названию и описанию.
+
+        На PostgreSQL поиск регистронезависимый: Django компилирует
+        ``icontains`` в ``UPPER(x) LIKE UPPER(%s)``. На SQLite учёт регистра
+        работает только для латиницы — встроенная ``lower()`` не знает
+        про кириллицу, поэтому локальные проверки с кириллицей в разном
+        регистре будут давать ложные нули (ограничение движка, не кода).
+
+        :param query: строка поиска; пустая или None — фильтр не применяется.
+        :return: отфильтрованный queryset.
+        """
+        query = (query or "").strip()
+        if not query:
+            return self
+        return self.filter(
+            Q(name__icontains=query) | Q(description__icontains=query)
+        )
+
+    def in_price_range(
+        self,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+    ) -> ProductQuerySet:
+        """Ограничивает выборку диапазоном цен (границы включительно).
+
+        Проверка идёт на ``is not None``, а не на истинность: цена 0 —
+        валидная граница, и ``if min_price:`` молча отбросил бы её.
+
+        :param min_price: нижняя граница; None — без ограничения.
+        :param max_price: верхняя граница; None — без ограничения.
+        :return: отфильтрованный queryset.
+        """
+        conditions = Q()
+        if min_price is not None:
+            conditions &= Q(price__gte=min_price)
+        if max_price is not None:
+            conditions &= Q(price__lte=max_price)
+        return self.filter(conditions)
+
+    def sort_by(self, key: str | None) -> ProductQuerySet:
+        """Сортирует выборку по ключу из интерфейса каталога.
+
+        Ключ ``popular`` работает только после ``.with_rating()``,
+        иначе Django бросит FieldError: колонки ``reviews_count`` нет.
+
+        :param key: "price_asc", "price_desc", "new" или "popular".
+        :return: отсортированный queryset.
+        """
+        ordering = {
+            "popular": "-reviews_count",
+            "price_asc": "price",
+            "price_desc": "-price",
+            "new": "-created_at",
+        }.get(key or "")
+        if ordering:
+            return self.order_by(ordering)
+        return self
+
 
 class Product(models.Model):
     """Товар каталога."""
 
     name = models.CharField("название", max_length=255)
-    slug = models.SlugField("slug", max_length=255, unique=True, blank=True)
+    slug = models.SlugField(
+        "slug",
+        max_length=255,
+        unique=True,
+        blank=True,
+        allow_unicode=True,
+    )
     description = models.TextField("описание")
     price = models.DecimalField(
         "цена",

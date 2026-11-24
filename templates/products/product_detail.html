@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}{{ product.name }} — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+    <article class="product">
+        <div class="product__media">
+            {% if product.image %}
+                <img class="product__main-image" src="{{ product.image.url }}" alt="{{ product.name }}">
+            {% else %}
+                <div class="product__no-image">нет фото</div>
+            {% endif %}
+
+            {% if product.images.all %}
+                <ul class="thumbs">
+                    {% for image in product.images.all %}
+                        <li class="thumbs__item">
+                            <img src="{{ image.image.url }}" alt="{{ image.alt|default:product.name }}">
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+
+        <div class="product__info">
+            <nav class="breadcrumbs">
+                <a href="{% url 'products:product-list' %}">Каталог</a>
+                <span>/</span>
+                <a href="{{ product.category.get_absolute_url }}">{{ product.category.name }}</a>
+            </nav>
+
+            <h1 class="product__title">{{ product.name }}</h1>
+
+            <p class="product__rating">
+                {% if product.reviews_count %}
+                    ★ {{ product.rating_avg|floatformat:1 }} из 5 · отзывов: {{ product.reviews_count }}
+                {% else %}
+                    Отзывов пока нет
+                {% endif %}
+            </p>
+
+            <p class="product__price">{{ product.price|floatformat:2 }} ₽</p>
+
+            <p class="product__stock">
+                {% if product.in_stock %}
+                    В наличии: {{ product.stock }} шт.
+                {% else %}
+                    Нет в наличии
+                {% endif %}
+            </p>
+
+            <div class="product__description">{{ product.description|linebreaks }}</div>
+
+            <p class="placeholder">Кнопка «В корзину» появится, когда сделаем корзину.</p>
+        </div>
+    </article>
+
+    <section class="reviews">
+        <h2 class="reviews__title">Отзывы ({{ product.reviews_count|default:0 }})</h2>
+
+        {% for review in reviews %}
+            <article class="review">
+                <header class="review__head">
+                    <strong class="review__author">{{ review.user }}</strong>
+                    <span class="review__rating">{{ review.rating }}/5</span>
+                    <time class="review__date">{{ review.created_at|date:"d.m.Y" }}</time>
+                </header>
+                {% if review.comment %}
+                    <div class="review__text">{{ review.comment|linebreaks }}</div>
+                {% endif %}
+            </article>
+        {% empty %}
+            <p class="empty">Отзывов пока нет.</p>
+        {% endfor %}
+
+        <p class="placeholder">Форма отзыва появится на следующем шаге — с проверкой, что товар куплен.</p>
+    </section>
+{% endblock %}

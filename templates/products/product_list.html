@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if selected_category %}{{ selected_category.name }}{% else %}Каталог{% endif %} — Hop &amp; Barley
+{% endblock %}
+
+{% block content %}
+    <div class="catalog">
+        <aside class="filters">
+            <form class="filters__form" method="get" action="{% url 'products:product-list' %}">
+                <label class="field">
+                    <span class="field__label">Поиск</span>
+                    <input class="field__input" type="search" name="q" value="{{ query }}"
+                           placeholder="Название или описание">
+                </label>
+
+                <label class="field">
+                    <span class="field__label">Категория</span>
+                    <select class="field__input" name="category">
+                        <option value="">Все категории</option>
+                        {% for category in categories %}
+                            <option value="{{ category.slug }}"
+                                    {% if selected_category and selected_category.pk == category.pk %}selected{% endif %}>
+                                {{ category.name }} ({{ category.products_count }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+                <div class="field-row">
+                    <label class="field">
+                        <span class="field__label">Цена от</span>
+                        <input class="field__input" type="number" name="min_price"
+                               value="{{ min_price }}" min="0" step="0.01">
+                    </label>
+                    <label class="field">
+                        <span class="field__label">до</span>
+                        <input class="field__input" type="number" name="max_price"
+                               value="{{ max_price }}" min="0" step="0.01">
+                    </label>
+                </div>
+
+                <label class="field">
+                    <span class="field__label">Сортировка</span>
+                    <select class="field__input" name="sort">
+                        {% for key, label in sort_choices %}
+                            <option value="{{ key }}" {% if key == selected_sort %}selected{% endif %}>
+                                {{ label }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+                <div class="filters__actions">
+                    <button class="button" type="submit">Применить</button>
+                    {% if has_filters %}
+                        <a class="link-reset" href="{% url 'products:product-list' %}">Сбросить</a>
+                    {% endif %}
+                </div>
+            </form>
+        </aside>
+
+        <section class="results">
+            <h1 class="results__title">
+                {% if selected_category %}{{ selected_category.name }}{% else %}Все товары{% endif %}
+            </h1>
+            <p class="results__meta">
+                Найдено: {{ paginator.count }}
+                {% if query %}по запросу «{{ query }}»{% endif %}
+            </p>
+
+            {% if products %}
+                <ul class="grid">
+                    {% for product in products %}
+                        <li class="card">
+                            <a class="card__link" href="{{ product.get_absolute_url }}">
+                                <div class="card__image">
+                                    {% if product.image %}
+                                        <img src="{{ product.image.url }}" alt="{{ product.name }}">
+                                    {% else %}
+                                        <span class="card__no-image">нет фото</span>
+                                    {% endif %}
+                                </div>
+                                <h2 class="card__title">{{ product.name }}</h2>
+                            </a>
+                            <div class="card__meta">
+                                <span class="card__price">{{ product.price|floatformat:2 }} ₽</span>
+                                {% if product.reviews_count %}
+                                    <span class="card__rating">★ {{ product.rating_avg|floatformat:1 }}
+                                        ({{ product.reviews_count }})</span>
+                                {% else %}
+                                    <span class="card__rating card__rating--empty">нет отзывов</span>
+                                {% endif %}
+                            </div>
+                            <p class="card__stock">
+                                {% if product.in_stock %}
+                                    В наличии: {{ product.stock }}
+                                {% else %}
+                                    Нет в наличии
+                                {% endif %}
+                            </p>
+                        </li>
+                    {% endfor %}
+                </ul>
+
+                {% include "includes/pagination.html" %}
+            {% else %}
+                <p class="empty">По вашему запросу ничего не нашлось. Попробуйте изменить фильтры.</p>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}

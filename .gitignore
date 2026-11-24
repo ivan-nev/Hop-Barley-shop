@@ -68,3 +68,4 @@ db.sqlite3-journal
 .DS_Store
 Thumbs.db
 desktop.ini
+/products/migrations/

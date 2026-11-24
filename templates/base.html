@@ -1,0 +1,39 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Каталог — Hop &amp; Barley{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<header class="header">
+    <div class="container header__inner">
+        <a class="logo" href="{% url 'products:product-list' %}">Hop&nbsp;&amp;&nbsp;Barley</a>
+        <nav class="nav">
+            <a class="nav__link" href="{% url 'products:product-list' %}">Каталог</a>
+            <span class="nav__link nav__link--muted">Корзина</span>
+            <span class="nav__link nav__link--muted">Войти</span>
+        </nav>
+    </div>
+</header>
+
+{% if messages %}
+    <div class="container">
+        <ul class="messages">
+            {% for message in messages %}
+                <li class="messages__item messages__item--{{ message.tags }}">{{ message }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}
+
+<main class="container main">
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+    <div class="container">Учебный проект на Django · каталог товаров</div>
+</footer>
+</body>
+</html>
