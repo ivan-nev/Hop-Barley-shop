@@ -388,6 +388,29 @@ a {
     padding-top: 16px;
 }
 
+/* --- Покупка --- */
+
+.product__buy {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.product__buy .field {
+    width: 130px;
+}
+
+.button:disabled,
+.field__input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.button:disabled {
+    background: var(--muted);
+}
+
 .placeholder {
     margin-top: 20px;
     padding: 12px 14px;

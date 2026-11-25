@@ -53,7 +53,17 @@
 
             <div class="product__description">{{ product.description|linebreaks }}</div>
 
-            <p class="placeholder">Кнопка «В корзину» появится, когда сделаем корзину.</p>
+            <form class="product__buy" method="post" action="#">
+                {% csrf_token %}
+                <label class="field">
+                    <span class="field__label">Количество</span>
+                    <input class="field__input" type="number" name="quantity" value="1" min="1"
+                           max="{{ product.stock }}" {% if not product.in_stock %}disabled{% endif %}>
+                </label>
+                <button class="button" type="submit" {% if not product.in_stock %}disabled{% endif %}>
+                    {% if product.in_stock %}В корзину{% else %}Нет в наличии{% endif %}
+                </button>
+            </form>
         </div>
     </article>
 
