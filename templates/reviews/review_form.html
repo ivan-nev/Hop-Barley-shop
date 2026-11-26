@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Отзыв о «{{ product.name }}» — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+    <section class="review-page">
+        <h1 class="results__title">Отзыв о «{{ product.name }}»</h1>
+
+        <form class="review-page__form" method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button class="button" type="submit">Отправить отзыв</button>
+        </form>
+
+        <p class="review-page__back">
+            <a class="link-reset" href="{{ product.get_absolute_url }}">&larr; вернуться к товару</a>
+        </p>
+    </section>
+{% endblock %}

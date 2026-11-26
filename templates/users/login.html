@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Вход — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+    <section class="auth">
+        <h1 class="results__title">Вход</h1>
+
+        {% if form.non_field_errors %}
+            <ul class="messages">
+                {% for error in form.non_field_errors %}
+                    <li class="messages__item messages__item--error">{{ error }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <form class="auth__form" method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <input type="hidden" name="next" value="{{ next }}">
+            <button class="button" type="submit">Войти</button>
+        </form>
+    </section>
+{% endblock %}

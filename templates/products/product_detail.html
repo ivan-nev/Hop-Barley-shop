@@ -85,6 +85,30 @@
             <p class="empty">Отзывов пока нет.</p>
         {% endfor %}
 
-        <p class="placeholder">Форма отзыва появится на следующем шаге — с проверкой, что товар куплен.</p>
+        <div class="review-form">
+            <h3 class="review-form__title">Оставить отзыв</h3>
+
+            {% if can_review %}
+                <form class="review-form__form"
+                      method="post"
+                      action="{% url 'reviews:review-create' product.slug %}">
+                    {% csrf_token %}
+                    {{ review_form.as_p }}
+                    <button class="button" type="submit">Отправить отзыв</button>
+                </form>
+            {% elif user_review %}
+                <p class="placeholder">Вы уже оставили отзыв об этом товаре.</p>
+            {% elif user.is_authenticated %}
+                <p class="placeholder">
+                    Оставить отзыв можно только после покупки этого товара.
+                </p>
+            {% else %}
+                <p class="placeholder">
+                    <a class="link-reset"
+                       href="{% url 'users:login' %}?next={{ request.path|urlencode }}">Войдите</a>,
+                    чтобы оставить отзыв.
+                </p>
+            {% endif %}
+        </div>
     </section>
 {% endblock %}

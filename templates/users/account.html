@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block title %}Личный кабинет — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+    <section class="account">
+        <h1 class="results__title">Личный кабинет</h1>
+        <p>Вы вошли как <strong>{{ user.get_username }}</strong> ({{ user.email }}).</p>
+        <p class="placeholder">
+            Профиль, история заказов и смена пароля появятся на шаге «Аккаунт».
+        </p>
+    </section>
+{% endblock %}

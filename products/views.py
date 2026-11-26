@@ -9,6 +9,8 @@ from django.db.models import QuerySet
 from django.views.generic import DetailView, ListView
 
 from products.models import Category, Product
+from reviews import services as reviews_services
+from reviews.forms import ReviewForm
 
 #: Варианты сортировки: ключ из GET-параметра и подпись в интерфейсе.
 SORT_CHOICES: tuple[tuple[str, str], ...] = (
@@ -118,11 +120,7 @@ class ProductListView(ListView):
 
 
 class ProductDetailView(DetailView):
-    """Страница товара.
-
-    Пока показывает только данные каталога; форма отзыва и кнопка
-    «В корзину» добавляются на следующем шаге.
-    """
+    """Страница товара: галерея, характеристики, отзывы и форма отзыва."""
 
     model = Product
     template_name = "products/product_detail.html"
@@ -140,11 +138,39 @@ class ProductDetailView(DetailView):
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Добавляет опубликованные отзывы."""
+        """Добавляет отзывы и форму отзыва.
+
+        Форма показывается только тому, кто купил товар и ещё не оставил
+        отзыв: иначе пользователь натыкался бы на отказ уже после отправки.
+
+        :return: контекст шаблона.
+        """
         context = super().get_context_data(**kwargs)
         context["reviews"] = (
             self.object.reviews.filter(is_published=True)
             .select_related("user")
             .order_by("-created_at")[:DETAIL_REVIEWS_LIMIT]
+        )
+
+        user = self.request.user
+        user_review = None
+        if user.is_authenticated:
+            user_review = self.object.reviews.filter(user=user).first()
+
+        form_allowed = (
+            user.is_authenticated
+            and user_review is None
+            and reviews_services.can_review(user, self.object)
+        )
+        context.update(
+            {
+                "user_review": user_review,
+                "can_review": form_allowed,
+                "review_form": (
+                    ReviewForm(user=user, product=self.object)
+                    if form_allowed
+                    else None
+                ),
+            }
         )
         return context

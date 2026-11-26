@@ -32,13 +32,8 @@ class Category(models.Model):
     """Категория товаров. Поддерживает вложенность через ``parent``."""
 
     name = models.CharField("название", max_length=100)
-    slug = models.SlugField(
-        "slug",
-        max_length=255,
-        unique=True,
-        blank=True,
-        allow_unicode=True,
-    )
+    # Слаги только латинские: кириллица транслитерируется в unique_slugify.
+    slug = models.SlugField("slug", max_length=255, unique=True, blank=True)
     parent = models.ForeignKey(
         "self",
         verbose_name="родительская категория",
@@ -182,13 +177,8 @@ class Product(models.Model):
     """Товар каталога."""
 
     name = models.CharField("название", max_length=255)
-    slug = models.SlugField(
-        "slug",
-        max_length=255,
-        unique=True,
-        blank=True,
-        allow_unicode=True,
-    )
+    # Слаги только латинские: кириллица транслитерируется в unique_slugify.
+    slug = models.SlugField("slug", max_length=255, unique=True, blank=True)
     description = models.TextField("описание")
     price = models.DecimalField(
         "цена",

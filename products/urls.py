@@ -10,10 +10,8 @@ app_name = "products"
 
 urlpatterns = [
     path("", views.ProductListView.as_view(), name="product-list"),
-    # Конвертер <slug:> в Django понимает только латиницу, а слаги у нас
-    # кириллические (slugify с allow_unicode), поэтому здесь <str:>.
     path(
-        "product/<str:slug>/",
+        "product/<slug:slug>/",
         views.ProductDetailView.as_view(),
         name="product-detail",
     ),

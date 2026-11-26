@@ -456,3 +456,92 @@ a {
     font-size: 13px;
     margin-left: auto;
 }
+
+/* --- Вход и выход в шапке --- */
+
+.nav__logout {
+    margin: 0;
+    display: flex;
+}
+
+.nav__link--button {
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    color: var(--accent);
+    cursor: pointer;
+}
+
+/* --- Форма отзыва и вход --- */
+
+.review-form {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+}
+
+.review-form__title {
+    margin: 0 0 12px;
+    font-size: 18px;
+}
+
+.auth,
+.review-page {
+    max-width: 520px;
+}
+
+.auth__form p,
+.review-page__form p,
+.review-form__form p {
+    margin: 0 0 14px;
+}
+
+.auth__form label,
+.review-form__form label,
+.review-page__form label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.auth__form input[type="text"],
+.auth__form input[type="password"],
+.review-form__form textarea,
+.review-page__form textarea {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    font: inherit;
+}
+
+/* Django рендерит RadioSelect как <ul id="id_rating"> */
+#id_rating {
+    display: flex;
+    gap: 14px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+#id_rating li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.errorlist {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    list-style: none;
+    border: 1px solid #f3c9c9;
+    border-radius: var(--radius);
+    background: #fdecec;
+    color: #8a1f1f;
+    font-size: 14px;
+}

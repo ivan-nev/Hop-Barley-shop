@@ -17,7 +17,8 @@ urlpatterns = [
     # без второго include — иначе Django ругается urls.W005 на дубль namespace.
     path("", include("products.urls")),
     path("products/", ProductListView.as_view(), name="product-list-alt"),
-    path("", include("reviews.urls"))
+    path("", include("reviews.urls")),
+    path("users/", include("users.urls")),
 ]
 
 if settings.DEBUG:
