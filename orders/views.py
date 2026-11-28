@@ -146,10 +146,9 @@ class CheckoutView(LoginRequiredMixin, FormView):
         # Проверка стоит до формы: незачем заполнять адрес доставки, если
         # заказывать нечего. И на POST тоже — иначе запрос можно отправить
         # руками и получить заказ без позиций.
-        # TODO 23: если корзина пуста — сообщение и редирект в каталог корзины
-        #   подсказка: cart = Cart(request); if len(cart) == 0: ...
-        #   сообщение: messages.error(request, "Корзина пуста")
-        #   переход:  return redirect("orders:cart-detail")
+        if len(Cart(request)) == 0:
+            messages.error(request, "Корзина пуста")
+            return redirect("orders:cart-detail")
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self) -> dict[str, Any]:
@@ -188,16 +187,12 @@ class CheckoutView(LoginRequiredMixin, FormView):
             form.add_error(None, str(error))
             return self.form_invalid(form)
 
-        # TODO 24: оформи заказ до конца
-        #   - очисти корзину:
+        # Корзину чистим только после успешного создания заказа: если
+        # почистить раньше, при ошибке человек останется и без заказа,
+        # и без товаров.
         cart.clear()
-        #   - покажи сообщение:
-        messages.success(request, f"Заказ №{order.pk} оформлен")
-        #   - перейди на страницу итога: return redirect("orders:checkout-done", pk=order.pk)
-        #   Порядок важен: корзину чистим только после успешного создания
-        #   заказа. Если чистка будет раньше, при ошибке человек останется
-        #   и без заказа, и без товаров.
-        raise NotImplementedError("TODO 24: завершение оформления не реализовано")
+        messages.success(self.request, f"Заказ №{order.pk} оформлен")
+        return redirect("orders:checkout-done", pk=order.pk)
 
 
 class CheckoutDoneView(LoginRequiredMixin, DetailView):

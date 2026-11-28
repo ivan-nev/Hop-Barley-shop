@@ -32,29 +32,29 @@ def send_order_created_emails(order: Order) -> None:
         f"Адрес доставки: {order.shipping_address}\n\n"
         f"Спасибо, что выбрали Hop & Barley!"
     )
-    # TODO 22 (часть 1): отправь это письмо клиенту.
+    # Письмо уходит на contact_email заказа, а не на order.user.email:
+    # человек мог указать другой адрес для уведомлений.
     send_mail(
-      subject=f"Заказ №{order.pk} принят",
-      message=customer_body,
-      from_email=settings.DEFAULT_FROM_EMAIL,
-      recipient_list=[order.contact_email],
+        subject=f"Заказ №{order.pk} принят",
+        message=customer_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[order.contact_email],
     )
-    #   Обрати внимание: письмо уходит на contact_email заказа, а не на
-    #   order.user.email — человек мог указать другой адрес для уведомлений.
 
-    customer_body = (
-        f"Клиент {order.contact_name}!\n\n"
-        f"Оформил заказ №{order.pk} \n\n"
+    # Менеджеру нужны контакты клиента: по ним он звонит и уточняет доставку.
+    manager_body = (
+        f"Новый заказ №{order.pk} на сумму {order.total_price:.2f} ₽.\n\n"
         f"{_items_text(order)}\n\n"
-        f"Итого: {order.total_price:.2f} ₽\n"
+        f"Клиент: {order.contact_name}\n"
+        f"Телефон: {order.contact_phone}\n"
+        f"Email: {order.contact_email}\n"
         f"Способ оплаты: {order.get_payment_method_display()}\n"
-        f"Адрес доставки: {order.shipping_address}\n\n"
+        f"Адрес доставки: {order.shipping_address}\n"
+        f"Комментарий: {order.comment or '—'}\n"
     )
-    # TODO 22 (часть 1): отправь это письмо клиенту.
     send_mail(
-      subject=f"Заказ №{order.pk} оформлен",
-      message=customer_body,
-      from_email=settings.DEFAULT_FROM_EMAIL,
-      recipient_list=[settings.ORDERS_EMAIL],
+        subject=f"Новый заказ №{order.pk}",
+        message=manager_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[settings.MANAGER_EMAIL],
     )
-    raise NotImplementedError("TODO 22: письма ещё не отправляются")

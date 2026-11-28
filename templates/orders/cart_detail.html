@@ -65,10 +65,7 @@
 
         <div class="cart__actions">
             <a class="link-reset" href="{% url 'products:product-list' %}">Продолжить покупки</a>
-            {% comment %}
-                TODO 12: кнопка «Оформить заказ» — ссылка на orders:checkout.
-                Страницу сделаем на следующем шаге, пока оставь как есть.
-            {% endcomment %}
+            <a class="button" href="{% url 'orders:checkout' %}">Оформить заказ</a>
         </div>
     {% else %}
         {% comment %}

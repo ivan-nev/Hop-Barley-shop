@@ -94,74 +94,66 @@ def create_order_from_cart(
     if not lines:
         raise CheckoutError("Корзина пуста")
 
-    # TODO 16: перечитай товары из базы под блокировкой и проверь остатки.
+    # Перечитываем товары под блокировкой: между «человек смотрел корзину»
+    # и «нажал Оформить» другой покупатель мог забрать последнюю штуку.
+    # select_for_update заставит второй запрос подождать, пока первый не
+    # закончит транзакцию, и проверка увидит уже актуальные числа.
+    # На SQLite блокировки нет (запись и так сериализуется), на PostgreSQL
+    # из шага 12 это заработает по-настоящему.
     locked = {
-      product.pk: product
-      for product in Product.objects.select_for_update().filter(
-          pk__in=[line.product.pk for line in lines],
-      )
+        product.pk: product
+        for product in Product.objects.select_for_update().filter(
+            pk__in=[line.product.pk for line in lines],
+        )
     }
-    #   Затем по каждой строке:
     for line in lines:
-        if line.product.pk not in locked:
-            raise CheckoutError(line.product)
-        if line.quantity > locked[line.product.pk].stock:
-            raise InsufficientStock(product=line.product, available=locked[line.product.pk].stock, requested=line.quantity)
-    #   - line.quantity > locked[line.product.pk].stock → InsufficientStock(...)
+        product = locked.get(line.product.pk)
+        if product is None:
+            raise CheckoutError(f"«{line.product.name}» больше нет в каталоге")
+        if line.quantity > product.stock:
+            raise InsufficientStock(
+                product=product,
+                available=product.stock,
+                requested=line.quantity,
+            )
 
-    #
-    #   Зачем select_for_update: между «человек смотрел корзину» и «нажал
-    #   Оформить» другой покупатель мог забрать последнюю штуку. Блокировка
-    #   заставит второй запрос подождать, пока первый не закончит транзакцию,
-    #   и проверка остатков увидит уже актуальные числа.
-    #   На SQLite блокировки нет (там запись и так сериализуется), на
-    #   PostgreSQL из шага 12 это заработает по-настоящему.
-
-    # создай заказ.
     order = Order.objects.create(
-      user=user,
-      contact_name=data["contact_name"],
-      contact_phone=data["contact_phone"],
-      contact_email=data["contact_email"],
-      shipping_address=data["shipping_address"],
-      comment=data["comment"],
-      payment_method=data["payment_method"],
+        user=user,
+        contact_name=data["contact_name"],
+        contact_phone=data["contact_phone"],
+        contact_email=data["contact_email"],
+        shipping_address=data["shipping_address"],
+        comment=data["comment"],
+        payment_method=data["payment_method"],
     )
-    #   total_price пока не заполняй — посчитаем ниже по позициям.
 
-    # TODO 18: создай позиции со снапшотом.
-    OrderItem.objects.bulk_create([
-      OrderItem(
-          order=order,
-          product=line.product,
-          product_name=line.product.name,
-          price=line.product.price,
-          quantity=line.quantity,
-      )
-      for line in lines
-    ])
-    #   product_name и price — именно снапшот: завтра товар переименуют или
-    #   подорожают, а в истории заказа должно остаться то, что человек
-    #   реально покупал. Обрати внимание: bulk_create не вызывает save()
-    #   у моделей, поэтому product_name заполняем руками.
-
-    # TODO 19: спиши остатки.
+    # product_name и price — снапшот: завтра товар переименуют или подорожают,
+    # а в истории заказа должно остаться то, что человек реально покупал.
+    # bulk_create не вызывает save() у моделей, поэтому product_name — руками.
+    # Берём данные из `locked`, а не из корзины: цена и остаток там свежие.
+    items = []
     for line in lines:
         product = locked[line.product.pk]
+        items.append(
+            OrderItem(
+                order=order,
+                product=product,
+                product_name=product.name,
+                price=product.price,
+                quantity=line.quantity,
+            ),
+        )
         product.stock -= line.quantity
         product.save(update_fields=["stock"])
-    #   Переменную `product` из цикла наружу не выноси: это отдельная
-    #   строка заказа, а не «тот самый товар».
+    OrderItem.objects.bulk_create(items)
 
-    # TODO 20: посчитай итог по позициям, а не по корзине.
+    # Итог считаем по позициям, а не по корзине: в корзине могла остаться
+    # старая цена.
     order.recalculate_total()
-    #   Метод уже написан в модели: он складывает subtotal позиций
-    #   в Decimal и сохраняет total_price.
 
-    # TODO 21: поставь письма в очередь на отправку после коммита.
+    # Письма — только после COMMIT (стройка ниже): письмо нельзя откатить
+    # вместе с транзакцией, иначе клиент получит подтверждение заказа,
+    # которого нет в базе.
     transaction.on_commit(lambda: send_order_created_emails(order))
-    #   Без on_commit письмо уйдёт сразу, ещё до COMMIT: если после него
-    #   транзакция откатится, клиент получит подтверждение несуществующего
-    #   заказа.
 
-    raise NotImplementedError("TODO 16-21: создание заказа ещё не реализовано")
+    return order
