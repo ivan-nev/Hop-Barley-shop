@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -55,11 +56,15 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    # Сторонние приложения
+    "rest_framework",
+    "drf_spectacular",
     # Локальные приложения
     "users.apps.UsersConfig",
     "products.apps.ProductsConfig",
     "orders.apps.OrdersConfig",
     "reviews.apps.ReviewsConfig",
+    "api.apps.ApiConfig",
 ]
 
 MIDDLEWARE = [
@@ -143,6 +148,63 @@ LOGOUT_REDIRECT_URL = "products:product-list"
 
 # Сколько живёт корзина в сессии (7 дней).
 CART_SESSION_ID = "cart"
+
+
+# --- REST API (шаг 10) ------------------------------------------------------
+
+# Настройки DRF — это «политика по умолчанию» для всех вьюх. В каждой вьюхе
+# их можно переопределить (мы так и делаем: AllowAny для каталога).
+REST_FRAMEWORK = {
+    # Порядок важен: DRF пробует аутентификаторы по очереди. JWT первым —
+    # чтобы токен в заголовке Authorization не игнорировался, если у клиента
+    # ещё и сессионная cookie.
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ),
+    # Безопасный дефолт: читать можно всем, менять — только вошедшим.
+    # Публичные исключения объявляются явно в самих вьюхах.
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticatedOrReadOnly",
+    ),
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    # Тот же размер страницы, что у каталога на сайте, — клиенты не удивятся.
+    "PAGE_SIZE": 12,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_RATES": {
+        # Заготовка под шаг 12: ограничение частоты запросов к API.
+        "anon": "60/min",
+        "user": "120/min",
+    },
+}
+
+# JWT: короткий access (его не отозвать) + длинный refresh (его можно
+# обменять на новую пару). Ротацию refresh не включаем: она требует
+# приложения token_blacklist, а без него старые refresh остаются валидными.
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": False,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "AUTH_TOKEN_CLASSES": ("rest_framework_simplejwt.tokens.AccessToken",),
+}
+
+# Метаданные схемы OpenAPI. Сама схема собирается из кода, здесь только
+# «обложка»: заголовок, описание и версия для Swagger UI.
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Hop & Barley API",
+    "DESCRIPTION": (
+        "REST API магазина крафтового пива.\n\n"
+        "Авторизация: JWT. Получите пару токенов в `POST /api/users/login/` "
+        "и передавайте access в заголовке `Authorization: Bearer <token>`."
+    ),
+    "VERSION": "1.0.0",
+    # Саму схему в схему не включаем — иначе Swagger показывает лишний эндпоинт.
+    "SERVE_INCLUDE_SCHEMA": False,
+    # Раздельные компоненты для запроса и ответа: у create вход и выход
+    # описываются разными сериализаторами.
+    "COMPONENT_SPLIT_REQUEST": True,
+}
 
 
 # --- Интернационализация ----------------------------------------------------

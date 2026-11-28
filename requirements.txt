@@ -1,3 +1,9 @@
+# --- Ядро ---
 Django==6.1.3
 python-dotenv==1.2.4
 Pillow==13.0.0
+
+# --- REST API (шаг 10) ---
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+drf-spectacular==0.30.0

@@ -25,6 +25,8 @@ urlpatterns = [
     path("", include("reviews.urls")),
     path("", include("orders.urls")),
     path("users/", include("users.urls")),
+    # REST API живёт отдельным приложением: свои urls, сериализаторы и схема.
+    path("api/", include("api.urls")),
 ]
 
 if settings.DEBUG:
