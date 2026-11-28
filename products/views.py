@@ -102,9 +102,9 @@ class ProductListView(ListView):
 
         context.update(
             {
-                "categories": (
-                    Category.objects.with_products_count().order_by("name")
-                ),
+                # Дерево, а не плоский список: у пункта есть глубина
+                # (для отступа) и счётчик вместе с подкатегориями.
+                "categories": Category.objects.as_tree(),
                 "sort_choices": SORT_CHOICES,
                 "selected_sort": self.get_sort_key(),
                 "selected_category": category,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlencode
@@ -13,6 +15,9 @@ from django.urls import reverse
 
 from products.utils import unique_slugify
 
+#: Сколько неразрывных пробелов приходится на один уровень вложенности.
+INDENT_WIDTH = 3
+
 
 class CategoryQuerySet(models.QuerySet):
     """Дополнительные методы выборки категорий."""
@@ -22,10 +27,71 @@ class CategoryQuerySet(models.QuerySet):
         return self.filter(parent__isnull=True)
 
     def with_products_count(self) -> CategoryQuerySet:
-        """Аннотирует количество активных товаров в категории."""
+        """Аннотирует количество активных товаров **самой** категории.
+
+        Подкатегории не учитываются: «Пиво» покажет 0, хотя товары лежат
+        в «Светлое» и «Тёмное». Для фильтра каталога нужен другой метод —
+        :meth:`as_tree`, он считает и вложенные товары.
+        """
         return self.annotate(
             products_count=Count("products", filter=Q(products__is_active=True))
         )
+
+    def as_tree(self) -> list[CategoryNode]:
+        """Возвращает категории «деревом»: родитель, за ним его подкатегории.
+
+        Зачем ещё один метод, если есть ``with_products_count()``:
+
+        * ``annotate`` работает построчно, то есть считает только прямые
+          товары категории. А в фильтре «Пиво (0)» выглядит как пустая
+          категория, хотя внутри семь товаров — счётчик родителя должен
+          включать подкатегории;
+        * шаблон не умеет рекурсию по queryset, а ``<option>`` не понимает
+          отступы — глубину надо посчитать на Python и отдать готовой.
+
+        Запросов ровно два (категории + группировка товаров), независимо
+        от числа категорий, то есть без N+1.
+
+        Категории, до которых нельзя дойти от корня (например, битый
+        родитель после ручной правки в базе), в дерево не попадают —
+        заодно это защищает от бесконечной рекурсии при цикле.
+
+        :return: плоский список узлов в порядке обхода «сверху вниз».
+        """
+        categories = list(self.order_by("name"))
+
+        children: dict[int | None, list[Category]] = defaultdict(list)
+        for category in categories:
+            children[category.parent_id].append(category)
+
+        # Один запрос: сколько активных товаров в каждой категории.
+        rows = (
+            Product.objects.filter(is_active=True)
+            .values("category_id")
+            .annotate(total=Count("pk"))
+        )
+        direct_counts = {row["category_id"]: row["total"] for row in rows}
+
+        def build(parent_id: int | None, depth: int) -> tuple[list[CategoryNode], int]:
+            """Собирает поддерево и возвращает (узлы, товаров во всём поддереве)."""
+            nodes: list[CategoryNode] = []
+            subtree_total = 0
+            for category in children.get(parent_id, []):
+                nested_nodes, nested_total = build(category.pk, depth + 1)
+                counted = direct_counts.get(category.pk, 0) + nested_total
+                nodes.append(
+                    CategoryNode(
+                        category=category,
+                        depth=depth,
+                        products_count=counted,
+                    )
+                )
+                nodes.extend(nested_nodes)
+                subtree_total += counted
+            return nodes, subtree_total
+
+        nodes, _ = build(None, 0)
+        return nodes
 
 
 class Category(models.Model):
@@ -89,6 +155,32 @@ class Category(models.Model):
         if self.parent_id:
             return f"{self.parent} / {self.name}"
         return self.name
+
+
+@dataclass(frozen=True)
+class CategoryNode:
+    """Узел дерева категорий для интерфейса.
+
+    Модель знает про ``parent``, но шаблону этого мало: чтобы нарисовать
+    отступ, нужна глубина, а чтобы показать «Пиво (7)» — счётчик вместе
+    с подкатегориями. Оба числа считает :meth:`CategoryQuerySet.as_tree`.
+    """
+
+    category: Category
+    depth: int
+    products_count: int
+
+    @property
+    def indent(self) -> str:
+        """Префикс пункта списка: сдвиг по глубине и тире.
+
+        Пробелы именно неразрывные (``\\u00a0``): обычные в начале текста
+        HTML схлопывает, и отступа не будет. Внутри ``<option>`` так же
+        работает — браузер показывает их как обычные пробелы.
+        """
+        if self.depth == 0:
+            return ""
+        return "\u00a0" * (INDENT_WIDTH * self.depth) + "— "
 
 
 class ProductQuerySet(models.QuerySet):

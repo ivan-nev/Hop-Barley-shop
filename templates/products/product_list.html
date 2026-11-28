@@ -19,10 +19,10 @@
                     <span class="field__label">Категория</span>
                     <select class="field__input" name="category">
                         <option value="">Все категории</option>
-                        {% for category in categories %}
-                            <option value="{{ category.slug }}"
-                                    {% if selected_category and selected_category.pk == category.pk %}selected{% endif %}>
-                                {{ category.name }} ({{ category.products_count }})
+                        {% for node in categories %}
+                            <option value="{{ node.category.slug }}"
+                                    {% if selected_category and selected_category.pk == node.category.pk %}selected{% endif %}>
+                                {{ node.indent }}{{ node.category.name }} ({{ node.products_count }})
                             </option>
                         {% endfor %}
                     </select>

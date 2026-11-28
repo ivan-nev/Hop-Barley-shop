@@ -21,6 +21,22 @@ SOLD_ORDER_STATUSES = [
 ]
 
 
+class CategoryFilter(admin.RelatedFieldListFilter):
+    """Фильтр по ссылке на категорию без N+1.
+
+    Стандартный RelatedFieldListFilter строит подписи через
+    Category.__str__, а он показывает «родитель / имя» — то есть
+    на каждую категорию в выпадающем списке уходит отдельный запрос
+    за родителем. Здесь выбираем категории с select_related:
+    один запрос вместо десятков. Класс годится и для фильтра «категория»
+    у товаров, и для фильтра «родительская категория» у категорий.
+    """
+
+    def field_choices(self, field, request, model_admin):  # noqa: ANN001
+        queryset = Category.objects.select_related("parent").order_by("name")
+        return [(category.pk, str(category)) for category in queryset]
+
+
 class ProductImageInline(admin.TabularInline):
     """Галерея изображений прямо на странице товара."""
 
@@ -32,16 +48,21 @@ class ProductImageInline(admin.TabularInline):
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
     list_display = ("name", "slug", "parent", "products_count", "created_at")
-    list_filter = ("parent",)
+    list_filter = (("parent", CategoryFilter),)
     search_fields = ("name", "slug")
     list_select_related = ("parent",)
     readonly_fields = ("created_at", "updated_at")
 
-    @admin.display(description="товаров")
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Category]:
+        # Считаем товары аннотацией: иначе на каждую строку списка уходил
+        # бы отдельный COUNT (классический N+1 на «дешёвой» странице).
+        return super().get_queryset(request).with_products_count()
+
+    @admin.display(description="товаров (без подкатегорий)", ordering="products_count")
     def products_count(self, obj: Category) -> int:
-        # Для категорий отдельного списка запросов немного, поэтому
-        # обходимся без аннотации: категорий в магазине десятки.
-        return obj.products.count()
+        # Метод оставлен, чтобы колонку можно было сортировать: DRF-админка
+        # берёт значение отсюда, а не из аннотации напрямую.
+        return obj.products_count
 
 
 @admin.register(Product)
@@ -56,9 +77,11 @@ class ProductAdmin(admin.ModelAdmin):
         "created_at",
     )
     list_editable = ("price", "stock", "is_active")
-    list_filter = ("is_active", "category")
+    list_filter = ("is_active", ("category", CategoryFilter))
     search_fields = ("name", "slug", "description")
-    list_select_related = ("category",)
+    # category__parent — потому что Category.__str__ показывает
+    # «родитель / имя»: без этого на каждую строку списка был бы запрос.
+    list_select_related = ("category", "category__parent")
     readonly_fields = ("created_at", "updated_at")
     inlines = (ProductImageInline,)
     actions = ("activate", "deactivate")
