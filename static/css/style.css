@@ -96,6 +96,12 @@ a {
     border-color: #f3c9c9;
 }
 
+.messages__item--info {
+    background: #f3f6fb;
+    border-color: #cfd9e8;
+    color: #1f3a5f;
+}
+
 /* --- Раскладка каталога --- */
 
 .catalog {
@@ -544,4 +550,112 @@ a {
     background: #fdecec;
     color: #8a1f1f;
     font-size: 14px;
+}
+
+/* --- Корзина --- */
+
+.cart__title {
+    margin: 0 0 20px;
+    font-size: 26px;
+}
+
+.cart__table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.cart__table th {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    background: #faf7f2;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.cart__table td {
+    padding: 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+}
+
+.cart__row:last-child td {
+    border-bottom: 0;
+}
+
+.cart__product a {
+    color: inherit;
+    font-weight: 600;
+}
+
+.cart__warning {
+    display: block;
+    margin-top: 4px;
+    color: #a16207;
+    font-size: 13px;
+}
+
+.cart__qty-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.cart__qty {
+    width: 76px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font: inherit;
+}
+
+.cart__sum {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.cart__total-label {
+    text-align: right;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: 12px;
+}
+
+.cart__total {
+    font-size: 18px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.cart__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.button--small {
+    padding: 7px 12px;
+    font-size: 14px;
+}
+
+.button--ghost {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--muted);
+}
+
+.button--ghost:hover {
+    background: #faf7f2;
+    color: inherit;
 }

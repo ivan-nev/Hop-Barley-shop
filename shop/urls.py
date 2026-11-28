@@ -18,6 +18,7 @@ urlpatterns = [
     path("", include("products.urls")),
     path("products/", ProductListView.as_view(), name="product-list-alt"),
     path("", include("reviews.urls")),
+    path("", include("orders.urls")),
     path("users/", include("users.urls")),
 ]
 

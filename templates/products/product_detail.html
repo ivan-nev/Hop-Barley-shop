@@ -53,7 +53,8 @@
 
             <div class="product__description">{{ product.description|linebreaks }}</div>
 
-            <form class="product__buy" method="post" action="#">
+            <form class="product__buy" method="post"
+                  action="{% url 'orders:cart-add' product.slug %}">
                 {% csrf_token %}
                 <label class="field">
                     <span class="field__label">Количество</span>

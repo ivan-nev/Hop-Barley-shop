@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Корзина — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+<section class="cart">
+    <h1 class="cart__title">Корзина</h1>
+
+    {% if cart_items %}
+        <table class="cart__table">
+            <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Цена</th>
+                    <th>Количество</th>
+                    <th>Сумма</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in cart_items %}
+                    <tr class="cart__row">
+                        <td class="cart__product">
+                            <a href="{{ item.product.get_absolute_url }}">{{ item.product.name }}</a>
+                            {% if item.quantity > item.product.stock %}
+                                <span class="cart__warning">
+                                    На складе осталось {{ item.product.stock }} шт.
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>{{ item.product.price|floatformat:2 }} ₽</td>
+                        <td>
+                            {# Одна форма на изменение количества: 0 в поле = удалить #}
+                            <form class="cart__qty-form" method="post"
+                                  action="{% url 'orders:cart-update' item.product.slug %}">
+                                {% csrf_token %}
+                                <input class="cart__qty" type="number" name="quantity"
+                                       value="{{ item.quantity }}" min="0"
+                                       max="{{ item.product.stock }}">
+                                <button class="button button--small" type="submit">Обновить</button>
+                            </form>
+                        </td>
+                        <td class="cart__sum">{{ item.total_price|floatformat:2 }} ₽</td>
+                        <td>
+                            <form method="post"
+                                  action="{% url 'orders:cart-remove' item.product.slug %}">
+                                {% csrf_token %}
+                                <button class="button button--small button--ghost" type="submit">
+                                    Удалить
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3" class="cart__total-label">Итого</td>
+                    <td colspan="2" class="cart__total">
+                        {{ cart_total|floatformat:2 }} ₽
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <div class="cart__actions">
+            <a class="link-reset" href="{% url 'products:product-list' %}">Продолжить покупки</a>
+            {% comment %}
+                TODO 12: кнопка «Оформить заказ» — ссылка на orders:checkout.
+                Страницу сделаем на следующем шаге, пока оставь как есть.
+            {% endcomment %}
+        </div>
+    {% else %}
+        {% comment %}
+            «Корзина пуста» и ссылкой-кнопкой в каталог.
+        {% endcomment %}
+        <div class="placeholder">
+            <p>Корзина пуста</p>
+            <a class="button" href="{% url 'products:product-list' %}">Перейти в каталог</a>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}
