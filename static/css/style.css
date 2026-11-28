@@ -766,3 +766,103 @@ a {
         grid-template-columns: 1fr;
     }
 }
+
+/* --- Личный кабинет --- */
+
+.account__card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+}
+
+.account__name {
+    margin: 0 0 4px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.account__meta {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.account__actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.account__subtitle {
+    margin: 28px 0 12px;
+    font-size: 20px;
+}
+
+.account__filter {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.account__filter .field {
+    min-width: 220px;
+}
+
+.status {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #eef2f7;
+    color: #33475b;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.status--pending {
+    background: #fff7e6;
+    color: #8a5a00;
+}
+
+.status--paid {
+    background: #e8f3ff;
+    color: #0b4f8a;
+}
+
+.status--shipped {
+    background: #eee9ff;
+    color: #4b2fa8;
+}
+
+.status--delivered {
+    background: #e9f7ec;
+    color: #1d6b32;
+}
+
+.status--cancelled {
+    background: #fdecec;
+    color: #a11d1d;
+}
+
+.auth__note {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.order__info {
+    margin: 0 0 20px;
+    padding-left: 18px;
+    color: var(--muted);
+}
+
+.order__info li {
+    margin-bottom: 6px;
+}

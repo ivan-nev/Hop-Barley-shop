@@ -209,3 +209,19 @@ class CheckoutDoneView(LoginRequiredMixin, DetailView):
         с адресом и телефоном. Чужой pk просто не найдётся → 404.
         """
         return Order.objects.filter(user=self.request.user)
+
+
+class OrderDetailView(LoginRequiredMixin, DetailView):
+    """Страница одного заказа из истории покупок."""
+
+    template_name = "orders/order_detail.html"
+    context_object_name = "order"
+
+    def get_queryset(self):
+        # TODO 28: только свои заказы, сразу с позициями
+        #   return Order.objects.filter(user=self.request.user).prefetch_related("items")
+        #   Фильтр по user обязателен: без него по адресу /orders/5/ любой
+        #   зарегистрированный пользователь увидит чужой заказ вместе
+        #   с адресом и телефоном. prefetch_related("items") — чтобы шаблон
+        #   не делал запрос на каждую позицию (N+1).
+        return Order.objects.none()

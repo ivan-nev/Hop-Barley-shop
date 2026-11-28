@@ -6,22 +6,116 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import login
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.views import LogoutView
+from django.contrib.auth.views import LogoutView, PasswordChangeView
 from django.http import HttpRequest, HttpResponse
-from django.views.generic import TemplateView
+from django.shortcuts import redirect
+from django.urls import reverse_lazy
+from django.views.generic import CreateView, ListView, UpdateView
 
 from orders.cart import Cart
+from orders.models import Order
+from users.forms import ProfileForm, RegisterForm
 
 
-class AccountView(LoginRequiredMixin, TemplateView):
-    """Личный кабинет.
+class RegisterView(CreateView):
+    """Регистрация нового покупателя.
 
-    Пока заглушка: профиль, история заказов и смена пароля
-    появятся на шаге «Аккаунт».
+    ``CreateView`` + ``ModelForm`` дают почти всё: отрисовку полей, проверку,
+    сохранение. Своё добавляем только в двух местах — запрет регистрации
+    для уже вошедших и вход после успешной регистрации.
     """
 
+    form_class = RegisterForm
+    template_name = "users/register.html"
+    success_url = reverse_lazy("users:account")
+
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        # Уже вошедшему регистрация не нужна: иначе он заведёт второй аккаунт
+        # и не увидит в нём свою историю заказов.
+        if request.user.is_authenticated:
+            return redirect("users:account")
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form: RegisterForm) -> HttpResponse:
+        response = super().form_valid(form)
+        # super() уже сохранил пользователя в self.object.
+        # TODO 25: войти под только что созданным пользователем
+        login(self.request, self.object)
+        messages.success(self.request, "Добро пожаловать!")
+        #   Что это даёт: человек не вводит логин и пароль второй раз сразу
+        #   после регистрации. Корзина, собранная анонимно, при этом
+        #   переедет в новую сессию — тот же cycle_key(), что и при обычном
+        #   входе (разбирали на шаге корзины).
+        return response
+
+
+class AccountView(LoginRequiredMixin, ListView):
+    """Личный кабинет: профиль и история заказов с фильтром по статусу."""
+
     template_name = "users/account.html"
+    context_object_name = "orders"
+    paginate_by = 10
+
+    def get_queryset(self):
+        # prefetch_related("items") — чтобы посчитать позиции заказа
+        # в шаблоне без отдельного запроса на каждый заказ (проблема N+1).
+        queryset = Order.objects.filter(user=self.request.user).prefetch_related(
+            "items",
+        )
+        # TODO 26: отфильтровать по статусу из ?status=
+        status = self.request.GET.get("status")
+        if status in Order.Status.values:
+          queryset = queryset.filter(status=status)
+        #   Незнакомое значение из адресной строки просто игнорируем:
+        #   иначе человек получит пустой список и не поймёт, что сам сломал
+        #   ссылку. Order.Status.values — список допустимых значений.
+        return queryset
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        # Список статусов для выпадающего списка фильтра и текущий выбор,
+        # чтобы шаблон подсветил активный пункт.
+        context["statuses"] = Order.Status.choices
+        context["current_status"] = self.request.GET.get("status", "")
+        # Для includes/pagination.html: при переходе по страницам надо
+        # сохранить ?status=..., иначе фильтр слетит на второй странице.
+        params = self.request.GET.copy()
+        params.pop("page", None)
+        context["querystring"] = params.urlencode()
+        return context
+
+
+class ProfileUpdateView(LoginRequiredMixin, UpdateView):
+    """Редактирование своего профиля."""
+
+    form_class = ProfileForm
+    template_name = "users/profile_form.html"
+    success_url = reverse_lazy("users:account")
+
+    def get_object(self, queryset: Any = None):
+        return self.request.user
+
+    def form_valid(self, form: ProfileForm) -> HttpResponse:
+        messages.success(self.request, "Профиль обновлён")
+        return super().form_valid(form)
+
+
+class AccountPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
+    """Смена пароля с проверкой старого.
+
+    ``PasswordChangeView`` сам вызывает ``update_session_auth_hash()``,
+    поэтому после смены пароля человека не выбрасывает на страницу входа:
+    хеш пароля в сессии обновляется вместе с паролем в базе.
+    """
+
+    template_name = "users/password_change.html"
+    success_url = reverse_lazy("users:account")
+
+    def form_valid(self, form: Any) -> HttpResponse:
+        messages.success(self.request, "Пароль изменён")
+        return super().form_valid(form)
 
 
 class CartLogoutView(LogoutView):

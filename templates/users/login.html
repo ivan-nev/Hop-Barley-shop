@@ -20,5 +20,9 @@
             <input type="hidden" name="next" value="{{ next }}">
             <button class="button" type="submit">Войти</button>
         </form>
+
+        <p class="auth__note">
+            Нет аккаунта? <a href="{% url 'users:register' %}">Зарегистрироваться</a>
+        </p>
     </section>
 {% endblock %}

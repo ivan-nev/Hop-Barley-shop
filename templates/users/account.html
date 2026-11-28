@@ -3,11 +3,82 @@
 {% block title %}Личный кабинет — Hop &amp; Barley{% endblock %}
 
 {% block content %}
-    <section class="account">
-        <h1 class="results__title">Личный кабинет</h1>
-        <p>Вы вошли как <strong>{{ user.get_username }}</strong> ({{ user.email }}).</p>
-        <p class="placeholder">
-            Профиль, история заказов и смена пароля появятся на шаге «Аккаунт».
-        </p>
-    </section>
+<section class="account">
+    <h1 class="cart__title">Личный кабинет</h1>
+
+    <div class="account__card">
+        <div>
+            <p class="account__name">{{ user.get_full_name|default:user.get_username }}</p>
+            <p class="account__meta">
+                {{ user.email }}{% if user.phone %} · {{ user.phone }}{% endif %}
+            </p>
+        </div>
+        <div class="account__actions">
+            <a class="button button--small button--ghost" href="{% url 'users:profile' %}">Редактировать профиль</a>
+            <a class="button button--small button--ghost" href="{% url 'users:password-change' %}">Сменить пароль</a>
+        </div>
+    </div>
+
+    <h2 class="account__subtitle">Мои заказы</h2>
+
+    <form class="account__filter" method="get" action="{% url 'users:account' %}">
+        <label class="field">
+            <span class="field__label">Статус</span>
+            <select class="field__input" name="status">
+                <option value="">Все заказы</option>
+                {% for value, label in statuses %}
+                    <option value="{{ value }}" {% if value == current_status %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <div class="filters__actions">
+            <button class="button button--small" type="submit">Показать</button>
+            {% if current_status %}
+                <a class="link-reset" href="{% url 'users:account' %}">Сбросить</a>
+            {% endif %}
+        </div>
+    </form>
+
+    {% if orders %}
+        <table class="cart__table">
+            <thead>
+                <tr>
+                    <th>Заказ</th>
+                    <th>Дата</th>
+                    <th>Статус</th>
+                    <th>Позиции</th>
+                    <th>Сумма</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                    <tr class="cart__row">
+                        <td><a href="{{ order.get_absolute_url }}">№{{ order.pk }}</a></td>
+                        <td>{{ order.created_at|date:"d.m.Y H:i" }}</td>
+                        <td>
+                            <span class="status status--{{ order.status }}">{{ order.get_status_display }}</span>
+                        </td>
+                        <td>{{ order.items.all|length }}</td>
+                        <td class="cart__sum">{{ order.total_price|floatformat:2 }} ₽</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% include "includes/pagination.html" %}
+    {% else %}
+        <div class="placeholder">
+            <p>
+                {% if current_status %}
+                    Заказов с таким статусом нет
+                {% else %}
+                    Вы ещё ничего не заказывали
+                {% endif %}
+            </p>
+            <a class="button" href="{% url 'products:product-list' %}">Перейти в каталог</a>
+        </div>
+    {% endif %}
+</section>
 {% endblock %}

@@ -27,4 +27,5 @@ urlpatterns = [
         views.CheckoutDoneView.as_view(),
         name="checkout-done",
     ),
+    path("orders/<int:pk>/", views.OrderDetailView.as_view(), name="order-detail"),
 ]

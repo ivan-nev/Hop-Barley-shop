@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Заказ №{{ order.pk }} — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+<section class="cart">
+    <h1 class="cart__title">Заказ №{{ order.pk }}</h1>
+
+    <p class="checkout__note">
+        Оформлен {{ order.created_at|date:"d.m.Y H:i" }}.
+        Статус: <span class="status status--{{ order.status }}">{{ order.get_status_display }}</span>
+    </p>
+
+    <table class="cart__table">
+        <thead>
+            <tr>
+                <th>Товар</th>
+                <th>Цена</th>
+                <th>Количество</th>
+                <th>Сумма</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in order.items.all %}
+                <tr class="cart__row">
+                    <td class="cart__product">
+                        <a href="{{ item.product.get_absolute_url }}">{{ item.product_name }}</a>
+                    </td>
+                    <td>{{ item.price|floatformat:2 }} ₽</td>
+                    <td>{{ item.quantity }} шт.</td>
+                    <td class="cart__sum">{{ item.subtotal|floatformat:2 }} ₽</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="3" class="cart__total-label">Итого</td>
+                <td class="cart__total">{{ order.total_price|floatformat:2 }} ₽</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <h2 class="account__subtitle">Доставка</h2>
+    <ul class="order__info">
+        <li>Получатель: {{ order.contact_name }}</li>
+        <li>Телефон: {{ order.contact_phone }}</li>
+        <li>Email: {{ order.contact_email }}</li>
+        <li>Адрес: {{ order.shipping_address }}</li>
+        <li>Оплата: {{ order.get_payment_method_display }}</li>
+        {% if order.comment %}<li>Комментарий: {{ order.comment }}</li>{% endif %}
+    </ul>
+
+    <div class="cart__actions">
+        <a class="link-reset" href="{% url 'users:account' %}">К истории заказов</a>
+    </div>
+</section>
+{% endblock %}
