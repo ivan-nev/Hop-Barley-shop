@@ -1,0 +1,166 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+    .stats-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+        margin: 0 0 24px;
+    }
+
+    .stats-card {
+        padding: 14px 16px;
+        border: 1px solid var(--hairline-color);
+        border-radius: 6px;
+        background: var(--body-bg);
+    }
+
+    .stats-card__label {
+        margin: 0 0 6px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: var(--body-quiet-color);
+    }
+
+    .stats-card__value {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+    }
+
+    .stats-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 28px;
+    }
+
+    .stats-table th,
+    .stats-table td {
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--hairline-color);
+        text-align: left;
+    }
+
+    .stats-table th {
+        background: var(--darkened-bg);
+        font-weight: 600;
+    }
+
+    .stats-table td.number,
+    .stats-table th.number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .stats-empty {
+        padding: 10px 0;
+        color: var(--body-quiet-color);
+    }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+    &rsaquo; Статистика
+</div>
+{% endblock %}
+
+{% block content %}
+<h1>Статистика магазина</h1>
+
+<div class="stats-cards">
+    <div class="stats-card">
+        <p class="stats-card__label">Выручка</p>
+        <p class="stats-card__value">{{ revenue|floatformat:2 }} ₽</p>
+    </div>
+    <div class="stats-card">
+        <p class="stats-card__label">Заказов (без отменённых)</p>
+        <p class="stats-card__value">{{ orders_count }}</p>
+    </div>
+    <div class="stats-card">
+        <p class="stats-card__label">Средний чек</p>
+        <p class="stats-card__value">{{ average_check|floatformat:2 }} ₽</p>
+    </div>
+    <div class="stats-card">
+        <p class="stats-card__label">Выручка за {{ dashboard_days }} дней</p>
+        <p class="stats-card__value">{{ recent_revenue|floatformat:2 }} ₽</p>
+    </div>
+</div>
+
+<h2>Топ-{{ top_products|length }} товаров по выручке</h2>
+{% if top_products %}
+    <table class="stats-table">
+        <thead>
+            <tr>
+                <th>Товар</th>
+                <th class="number">Продано, шт.</th>
+                <th class="number">Выручка</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in top_products %}
+                <tr>
+                    <td>{{ row.product_name }}</td>
+                    <td class="number">{{ row.items_sold }}</td>
+                    <td class="number">{{ row.revenue|floatformat:2 }} ₽</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <p class="stats-empty">Пока нет оплаченных заказов — считать нечего.</p>
+{% endif %}
+
+<h2>Заказы по статусам</h2>
+<table class="stats-table">
+    <thead>
+        <tr>
+            <th>Статус</th>
+            <th class="number">Заказов</th>
+            <th class="number">Доля</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in status_rows %}
+            <tr>
+                <td>{{ row.label }}</td>
+                <td class="number">{{ row.total }}</td>
+                <td class="number">{{ row.share }} %</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<h2>Последние заказы</h2>
+{% if latest_orders %}
+    <table class="stats-table">
+        <thead>
+            <tr>
+                <th>№</th>
+                <th>Клиент</th>
+                <th>Статус</th>
+                <th class="number">Сумма</th>
+                <th>Дата</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in latest_orders %}
+                <tr>
+                    <td><a href="{% url 'admin:orders_order_change' order.pk %}">№{{ order.pk }}</a></td>
+                    <td>{{ order.contact_name }}</td>
+                    <td>{{ order.get_status_display }}</td>
+                    <td class="number">{{ order.total_price|floatformat:2 }} ₽</td>
+                    <td>{{ order.created_at|date:"d.m.Y H:i" }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <p class="stats-empty">Заказов ещё не было.</p>
+{% endif %}
+{% endblock %}

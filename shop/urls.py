@@ -7,9 +7,14 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from orders.statistics import statistics_view
 from products.views import ProductListView
 
 urlpatterns = [
+    # Дашборд аналитики ставим ДО "admin/": у админки есть catch-all,
+    # который перехватывает всё под /admin/ и отдаёт 404, поэтому
+    # маршрут после `path("admin/", admin.site.urls)` уже не сработает.
+    path("admin/statistics/", statistics_view, name="admin-statistics"),
     path("admin/", admin.site.urls),
     # Каталог по ТЗ доступен и на «/», и на «/products/».
     # Канонические адреса живут в namespace «products» (каталог на «/»,
