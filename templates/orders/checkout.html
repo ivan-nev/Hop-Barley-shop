@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Оформление заказа — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+<section class="checkout">
+    <h1 class="cart__title">Оформление заказа</h1>
+
+    <div class="checkout__grid">
+        <form class="checkout__form" method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <ul class="messages">
+                    {% for error in form.non_field_errors %}
+                        <li class="messages__item messages__item--error">{{ error }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+            {{ form.as_p }}
+
+            <button class="button" type="submit">Подтвердить заказ</button>
+        </form>
+
+        <aside class="checkout__summary">
+            <h2 class="checkout__summary-title">Ваш заказ</h2>
+
+            <ul class="checkout__list">
+                {% for item in cart_items %}
+                    <li class="checkout__item">
+                        <span>
+                            <a href="{{ item.product.get_absolute_url }}">{{ item.product.name }}</a>
+                            × {{ item.quantity }}
+                        </span>
+                        <span>{{ item.total_price|floatformat:2 }} ₽</span>
+                    </li>
+                {% endfor %}
+            </ul>
+
+            <p class="checkout__total">
+                <span>Итого</span>
+                <strong>{{ cart_total|floatformat:2 }} ₽</strong>
+            </p>
+
+            <a class="link-reset" href="{% url 'orders:cart-detail' %}">Вернуться в корзину</a>
+        </aside>
+    </div>
+</section>
+{% endblock %}

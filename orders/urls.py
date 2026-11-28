@@ -21,4 +21,10 @@ urlpatterns = [
         views.CartRemoveView.as_view(),
         name="cart-remove",
     ),
+    path("checkout/", views.CheckoutView.as_view(), name="checkout"),
+    path(
+        "checkout/done/<int:pk>/",
+        views.CheckoutDoneView.as_view(),
+        name="checkout-done",
+    ),
 ]

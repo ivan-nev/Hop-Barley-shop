@@ -11,11 +11,15 @@ from decimal import Decimal
 from typing import Any
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.views.generic import TemplateView, View
+from django.views.generic import DetailView, FormView, TemplateView, View
 
 from orders.cart import Cart
+from orders.forms import CheckoutForm
+from orders.models import Order
+from orders.services import CheckoutError, create_order_from_cart
 from products.models import Product
 
 
@@ -123,3 +127,90 @@ class CartRemoveView(View):
         cart.remove(product)
         messages.info(request, f"«{product.name}» удалён из корзины")
         return redirect("orders:cart-detail")
+
+
+class CheckoutView(LoginRequiredMixin, FormView):
+    """Оформление заказа: форма → заказ → очистка корзины → «спасибо».
+
+    Заказ создаётся только для авторизованного пользователя: ``Order.user``
+    обязательное поле, иначе заказ некуда показать в личном кабинете.
+    Гостю ``LoginRequiredMixin`` покажет форму входа с ``?next=/checkout/``
+    и после входа вернёт обратно — корзина к этому моменту уже ждёт его
+    в сессии (это мы проверили на прошлом шаге).
+    """
+
+    template_name = "orders/checkout.html"
+    form_class = CheckoutForm
+
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        # Проверка стоит до формы: незачем заполнять адрес доставки, если
+        # заказывать нечего. И на POST тоже — иначе запрос можно отправить
+        # руками и получить заказ без позиций.
+        # TODO 23: если корзина пуста — сообщение и редирект в каталог корзины
+        #   подсказка: cart = Cart(request); if len(cart) == 0: ...
+        #   сообщение: messages.error(request, "Корзина пуста")
+        #   переход:  return redirect("orders:cart-detail")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        """Передаёт пользователя в форму, чтобы та подставила имя и email."""
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        """Добавляет в шаблон сводку по корзине (справа от формы)."""
+        context = super().get_context_data(**kwargs)
+        items = list(Cart(self.request))
+        context["cart_items"] = items
+        context["cart_total"] = sum(
+            (item["total_price"] for item in items),
+            start=Decimal("0.00"),
+        )
+        return context
+
+    def form_valid(self, form: CheckoutForm) -> HttpResponse:
+        """Форма прошла валидацию — создаём заказ.
+
+        Ошибки бизнес-логики (товар кончился, снят с продажи) приходят
+        не из формы, а из сервиса, поэтому ловим их здесь и показываем
+        как ошибку формы — человек остаётся на странице со своими данными,
+        ничего не набирая заново.
+        """
+        cart = Cart(self.request)
+        try:
+            order = create_order_from_cart(
+                cart=cart,
+                user=self.request.user,
+                data=form.cleaned_data,
+            )
+        except CheckoutError as error:
+            form.add_error(None, str(error))
+            return self.form_invalid(form)
+
+        # TODO 24: оформи заказ до конца
+        #   - очисти корзину:
+        cart.clear()
+        #   - покажи сообщение:
+        messages.success(request, f"Заказ №{order.pk} оформлен")
+        #   - перейди на страницу итога: return redirect("orders:checkout-done", pk=order.pk)
+        #   Порядок важен: корзину чистим только после успешного создания
+        #   заказа. Если чистка будет раньше, при ошибке человек останется
+        #   и без заказа, и без товаров.
+        raise NotImplementedError("TODO 24: завершение оформления не реализовано")
+
+
+class CheckoutDoneView(LoginRequiredMixin, DetailView):
+    """Страница «спасибо»: итог только что оформленного заказа."""
+
+    template_name = "orders/checkout_done.html"
+    context_object_name = "order"
+
+    def get_queryset(self):
+        """Только свои заказы.
+
+        Не ``Order.objects.all()``: иначе, подставив в адрес чужой номер,
+        любой зарегистрированный пользователь увидел бы чужой заказ
+        с адресом и телефоном. Чужой pk просто не найдётся → 404.
+        """
+        return Order.objects.filter(user=self.request.user)

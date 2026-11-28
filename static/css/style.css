@@ -659,3 +659,110 @@ a {
     background: #faf7f2;
     color: inherit;
 }
+
+/* --- Оформление заказа --- */
+
+.checkout__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+    gap: 28px;
+    align-items: start;
+}
+
+.checkout__form p {
+    margin: 0 0 14px;
+}
+
+.checkout__form label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.checkout__form input[type="text"],
+.checkout__form input[type="email"],
+.checkout__form input[type="tel"],
+.checkout__form textarea {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    font: inherit;
+}
+
+/* RadioSelect Django рендерит как <ul id="id_payment_method"> */
+.checkout__form ul#id_payment_method {
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.checkout__form ul#id_payment_method li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.checkout__form ul#id_payment_method label {
+    margin: 0;
+    color: inherit;
+    font-size: 14px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.checkout__summary {
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #faf7f2;
+}
+
+.checkout__summary-title {
+    margin: 0 0 14px;
+    font-size: 18px;
+}
+
+.checkout__list {
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.checkout__item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px dashed var(--border);
+    font-size: 14px;
+}
+
+.checkout__item:last-child {
+    border-bottom: 0;
+}
+
+.checkout__total {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 16px;
+}
+
+.checkout__note {
+    margin: 0 0 18px;
+    color: var(--muted);
+}
+
+@media (max-width: 760px) {
+    .checkout__grid {
+        grid-template-columns: 1fr;
+    }
+}

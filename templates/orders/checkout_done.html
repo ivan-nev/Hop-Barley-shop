@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Заказ №{{ order.pk }} — Hop &amp; Barley{% endblock %}
+
+{% block content %}
+<section class="cart">
+    <h1 class="cart__title">Спасибо! Заказ №{{ order.pk }} принят</h1>
+
+    <p class="checkout__note">
+        Подтверждение отправлено на {{ order.contact_email }}.
+        {% if order.comment %}
+            <br>Комментарий: {{ order.comment }}
+        {% endif %}
+    </p>
+
+    <table class="cart__table">
+        <tbody>
+            {% for item in order.items.all %}
+                <tr class="cart__row">
+                    <td class="cart__product">{{ item.product_name }}</td>
+                    <td>{{ item.quantity }} шт.</td>
+                    <td class="cart__sum">{{ item.subtotal|floatformat:2 }} ₽</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="2" class="cart__total-label">Итого</td>
+                <td class="cart__total">{{ order.total_price|floatformat:2 }} ₽</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <div class="cart__actions">
+        <a class="link-reset" href="{% url 'orders:cart-detail' %}">Корзина</a>
+        <a class="button" href="{% url 'products:product-list' %}">Вернуться в каталог</a>
+    </div>
+</section>
+{% endblock %}
