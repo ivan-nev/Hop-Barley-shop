@@ -218,10 +218,10 @@ class OrderDetailView(LoginRequiredMixin, DetailView):
     context_object_name = "order"
 
     def get_queryset(self):
-        # TODO 28: только свои заказы, сразу с позициями
-        #   return Order.objects.filter(user=self.request.user).prefetch_related("items")
-        #   Фильтр по user обязателен: без него по адресу /orders/5/ любой
-        #   зарегистрированный пользователь увидит чужой заказ вместе
-        #   с адресом и телефоном. prefetch_related("items") — чтобы шаблон
-        #   не делал запрос на каждую позицию (N+1).
-        return Order.objects.none()
+        # Фильтр по user обязателен: без него по адресу /orders/5/ любой
+        # зарегистрированный пользователь увидел бы чужой заказ с адресом
+        # и телефоном. На чужой pk отвечаем 404, а не 403 — так мы не
+        # подтверждаем даже факт существования заказа.
+        # prefetch_related("items") избавляет шаблон от отдельного запроса
+        # на каждую позицию (N+1).
+        return Order.objects.filter(user=self.request.user).prefetch_related("items")

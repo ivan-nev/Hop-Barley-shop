@@ -44,10 +44,9 @@ class RegisterView(CreateView):
         # TODO 25: войти под только что созданным пользователем
         login(self.request, self.object)
         messages.success(self.request, "Добро пожаловать!")
-        #   Что это даёт: человек не вводит логин и пароль второй раз сразу
-        #   после регистрации. Корзина, собранная анонимно, при этом
-        #   переедет в новую сессию — тот же cycle_key(), что и при обычном
-        #   входе (разбирали на шаге корзины).
+        # Вход сразу после регистрации: человек не вводит пароль второй раз,
+        # а корзина, собранная анонимно, переезжает в новую сессию —
+        # тот же cycle_key(), что и при обычном входе.
         return response
 
 
@@ -64,13 +63,12 @@ class AccountView(LoginRequiredMixin, ListView):
         queryset = Order.objects.filter(user=self.request.user).prefetch_related(
             "items",
         )
-        # TODO 26: отфильтровать по статусу из ?status=
+        # Фильтруем только по известным статусам: мусор в адресной строке
+        # игнорируем, иначе человек получит пустой список и не поймёт,
+        # что сам сломал ссылку.
         status = self.request.GET.get("status")
         if status in Order.Status.values:
-          queryset = queryset.filter(status=status)
-        #   Незнакомое значение из адресной строки просто игнорируем:
-        #   иначе человек получит пустой список и не поймёт, что сам сломал
-        #   ссылку. Order.Status.values — список допустимых значений.
+            queryset = queryset.filter(status=status)
         return queryset
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
