@@ -253,6 +253,11 @@ class ProductQuerySet(models.QuerySet["Product"]):
     def sort_by(self, key: str | None) -> ProductQuerySet:
         """Сортирует выборку по ключу из интерфейса каталога.
 
+        Неизвестный ключ (или ``None``) — это сортировка по умолчанию,
+        «сначала новые». Выборка обязана быть упорядоченной всегда:
+        пагинация по неупорядоченному queryset'у показывает один товар
+        дважды и теряет другой (DRF честно предупреждает об этом).
+
         Ключ ``popular`` работает только после ``.with_rating()``,
         иначе Django бросит FieldError: колонки ``reviews_count`` нет.
 
@@ -263,11 +268,8 @@ class ProductQuerySet(models.QuerySet["Product"]):
             "popular": "-reviews_count",
             "price_asc": "price",
             "price_desc": "-price",
-            "new": "-created_at",
-        }.get(key or "")
-        if ordering:
-            return self.order_by(ordering)
-        return self
+        }.get(key or "", "-created_at")
+        return self.order_by(ordering)
 
 
 class Product(models.Model):

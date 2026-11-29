@@ -70,6 +70,11 @@ class ProductListView(ListView):
         category = self.get_selected_category()
         if category is not None:
             queryset = queryset.filter(category__in=category.descendant_ids())
+        elif params.get("category"):
+            # Слаг передан, а категории с таким нет — это опечатка в ссылке.
+            # Отдаём пустой список (так же поступает API), а не весь каталог:
+            # иначе битый фильтр молча показывал бы все товары подряд.
+            queryset = queryset.none()
 
         return queryset
 
