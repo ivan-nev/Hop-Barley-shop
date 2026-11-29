@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from django import forms
-from django.core.exceptions import ValidationError
 
 from orders.models import Order
+from orders.validators import validate_phone
 from users.models import User
 
 
@@ -79,17 +78,10 @@ class CheckoutForm(forms.Form):
             self.fields["contact_email"].initial = user.email
 
     def clean_contact_phone(self) -> str:
-        """Проверка телефона.
+        """Проверка телефона общим валидатором.
 
         Сам ``CharField`` проверяет только длину строки, поэтому
-        «позвоните мне» пройдёт валидацию. Нам нужно, чтобы в номере было
-        достаточно цифр: «+7 (999) 123-45-67» — подходит, «12345» — нет.
+        «позвоните мне» прошло бы валидацию. Правило «минимум 10 цифр»
+        живёт в ``orders.validators``: его же использует REST API.
         """
-        value = self.cleaned_data["contact_phone"]
-        # TODO 15: посчитать digits = re.sub(r"\D", "", value)
-        #   если len(digits) < 10 — поднять ValidationError("Укажите номер телефона")
-        #   вернуть value (как человек написал), а не digits: в заказе
-        #   телефон должен выглядеть так, как его ввели
-        if len(re.sub(r"\D", "", value)) < 10:
-            raise ValidationError("Укажите номер телефона")
-        return value
+        return validate_phone(self.cleaned_data["contact_phone"])
