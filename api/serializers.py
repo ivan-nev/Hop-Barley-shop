@@ -9,7 +9,8 @@
 ``Serializer`` — это просто набор полей без модели: удобен для входных
 данных, которые не совпадают один-к-одному с таблицей.
 
-TODO в этом файле: 34, 35, 37, 39.
+Готово: 34 (картинки), 35 (регистрация), 37 (отзывы).
+Остался TODO 39 — общая проверка телефона для формы и API.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from rest_framework import serializers
 from orders.models import Order, OrderItem
 from products.models import Category, Product, ProductImage
 from reviews.models import Review
+from reviews.services import can_review
 from users.models import User
 
 
@@ -39,9 +41,10 @@ class CategorySerializer(serializers.ModelSerializer):
 class ProductImageSerializer(serializers.ModelSerializer):
     """Кадр галереи.
 
-    ``image`` — это ``ImageField`` модели, DRF сам превратит его в URL.
-    Правда, в относительном виде (``/media/...``): собрать абсолютный URL
-    должен вызывающий код — см. TODO 34.
+    ``image`` — это ``ImageField`` модели. DRF отдаёт его как URL и, если
+    в ``context`` есть ``request``, сразу делает адрес абсолютным: внутри
+    ``FileField.to_representation`` вызывается ``build_absolute_uri``.
+    Без ``request`` в контексте останется относительный ``/media/...``.
     """
 
     class Meta:
@@ -77,18 +80,30 @@ class ProductListSerializer(serializers.ModelSerializer):
             "reviews_count",
         )
 
-    def get_image(self, obj: Product) -> str | None:
-        """Возвращает абсолютный URL главной картинки.
+    def _absolute_url(self, url: str | None) -> str | None:
+        """Достраивает домен: ``/media/x.jpg`` -> ``http://host/media/x.jpg``.
 
-        TODO 34 (часть 1). Подсказки:
-
-        * у товара картинка необязательна — верните ``None``, если её нет;
-        * ``obj.image.url`` даёт путь вида ``/media/products/x.jpg``.
-          Клиент на другом домене по такому пути ничего не найдёт,
-          поэтому нужен ``request.build_absolute_uri(obj.image.url)``;
-        * ``request`` доступен как ``self.context["request"]``.
+        Если сериализатор создали без ``request`` в контексте (например,
+        в консоли), возвращаем путь как есть: падать из-за отсутствия
+        запроса не должны.
         """
-        raise NotImplementedError("TODO 34: ProductListSerializer.get_image")
+        if not url:
+            return None
+        request = self.context.get("request")
+        if request is None:
+            return url
+        return request.build_absolute_uri(url)
+
+    def get_image(self, obj: Product) -> str | None:
+        """URL главной картинки товара или ``None``, если картинки нет.
+
+        Поле объявлено как ``SerializerMethodField``, поэтому DRF не
+        генерирует его сам: контракт «всегда абсолютный адрес» зафиксирован
+        здесь явно, а не спрятан в настройках DRF.
+        """
+        if not obj.image:
+            return None
+        return self._absolute_url(obj.image.url)
 
 
 class ProductDetailSerializer(ProductListSerializer):
@@ -100,20 +115,22 @@ class ProductDetailSerializer(ProductListSerializer):
         fields = ProductListSerializer.Meta.fields + ("description", "images")
 
     def get_images(self, obj: Product) -> list[dict[str, Any]]:
-        """Отдаёт галерею товара.
+        """Галерея товара — список словарей ``ProductImageSerializer``.
 
-        TODO 34 (часть 2). Подсказки:
+        ``many=True`` — штатный способ сериализовать набор объектов.
+        ``context=self.context`` обязателен: без него вложенный сериализатор
+        не увидит ``request`` и вернёт относительные ссылки. Домены
+        достраивает сам DRF, поэтому второй раз звать ``_absolute_url``
+        не нужно.
 
-        * ``obj.images.all()`` — обратная связь ``related_name="images"``;
-          во вьюхе должно стоять ``prefetch_related("images")``, иначе
-          получится запрос на каждый товар (N+1);
-        * у каждой картинки нужен абсолютный URL — сделайте маленький
-          помощник и переиспользуйте его в ``get_image``, чтобы не
-          дублировать ``build_absolute_uri`` дважды;
-        * ``ProductImageSerializer(image, context=self.context).data``
-          отдаст готовый словарь — так не придётся собирать его руками.
+        ``obj.images.all()`` не делает запрос в цикле, если во вьюхе есть
+        ``prefetch_related("images")``.
         """
-        raise NotImplementedError("TODO 34: ProductDetailSerializer.get_images")
+        return ProductImageSerializer(
+            obj.images.all(),
+            many=True,
+            context=self.context,
+        ).data
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -139,42 +156,39 @@ class RegisterSerializer(serializers.ModelSerializer):
         )
 
     def validate_email(self, value: str) -> str:
-        """Проверяет, что email ещё не занят.
+        """Приводит email к нижнему регистру и проверяет уникальность.
 
-        TODO 35 (часть 1). Подсказки:
-
-        * сравнивать надо без учёта регистра: ``filter(email__iexact=value)``;
-        * email в базе храните в нижнем регистре (``value.lower()``),
-          иначе ``Ivan@mail.ru`` и ``ivan@mail.ru`` станут разными людьми;
-        * занятый email — это ``serializers.ValidationError("...")``,
-          то есть ответ 400, а не 500.
+        ``__iexact`` — регистронезависимое сравнение на стороне базы:
+        без него ``Ivan@mail.ru`` и ``ivan@mail.ru`` считались бы разными
+        людьми. Занятый адрес — это ``ValidationError``, то есть ответ
+        400, а не 500.
         """
-        raise NotImplementedError("TODO 35: RegisterSerializer.validate_email")
+        value = value.lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("Этот email уже занят.")
+        return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Сверяет пароль и повтор.
+        """Сверяет пароль с повтором и убирает ``password2`` из данных.
 
-        TODO 35 (часть 2). Подсказки:
-
-        * ``attrs["password"] != attrs["password2"]`` — ошибка;
-        * ``password2`` в ``attrs`` оставаться не должен: поля модели с таким
-          именем нет, ``create_user(**attrs)`` на нём упадёт;
-        * ``django.contrib.auth.password_validation.validate_password``
-          прогонит пароль по валидаторам из настроек — хороший бонус.
+        Поля ``password2`` в модели нет, поэтому в ``create_user(**attrs)``
+        оно попасть не должно — иначе ``TypeError``.
         """
-        raise NotImplementedError("TODO 35: RegisterSerializer.validate")
+        password = attrs.get("password")
+        # pop и вынимает, и удаляет — второй раз его вызывать не нужно:
+        # ключа уже нет, и обычный pop("password2") бросит KeyError.
+        password2 = attrs.pop("password2", None)
+        if password != password2:
+            raise serializers.ValidationError({"password2": "Пароли не совпадают"})
+        return attrs
 
     def create(self, validated_data: dict[str, Any]) -> User:
         """Создаёт пользователя с захешированным паролем.
 
-        TODO 35 (часть 3). Подсказки:
-
-        * ``User.objects.create_user(**validated_data)`` — метод менеджера,
-          он сам хеширует пароль через ``set_password``;
-        * ``User.objects.create(...)`` пароль запишет открытым текстом —
-          так делать нельзя.
+        ``create_user`` сам вызывает ``set_password``; ``objects.create``
+        записал бы пароль открытым текстом.
         """
-        raise NotImplementedError("TODO 35: RegisterSerializer.create")
+        return User.objects.create_user(**validated_data)
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -189,32 +203,36 @@ class ReviewSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "created_at")
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Проверяет право на отзыв.
+        """Проверяет право на отзыв и отсутствие дубля.
 
-        TODO 37 (часть 1). Подсказки:
-
-        * правило уже описано в ``reviews.services.can_review(user, product)``
-          — переиспользуйте его, а не копируйте запрос;
-        * товар лежит в ``self.context["product"]`` (его положит вьюха);
-        * нельзя оставить второй отзыв на тот же товар — уникальность
-          ``(product, user)`` есть в модели, проверьте заранее и верните
-          понятную ошибку, иначе клиент получит 500 на IntegrityError;
-        * ошибка — ``serializers.ValidationError("текст")``.
+        Правило живёт в ``reviews.services.can_review`` — здесь только
+        вызов, чтобы логика не разъехалась с моделью и админкой. Проверка
+        дубля повторяет ``UniqueConstraint``: без неё клиент получил бы
+        500 на IntegrityError вместо понятного 400.
         """
-        raise NotImplementedError("TODO 37: ReviewSerializer.validate")
+        user = self.context["request"].user
+        product = self.context["product"]
+        if not can_review(user, product):
+            raise serializers.ValidationError(
+                "Отзывы можно оставить только после покупки товара."
+            )
+        if Review.objects.filter(product=product, user=user).exists():
+            raise serializers.ValidationError("Вы уже оставили отзыв на этот товар.")
+        return attrs
 
     def create(self, validated_data: dict[str, Any]) -> Review:
-        """Создаёт отзыв, подставляя товар и автора.
+        """Сохраняет отзыв, подставляя товар и автора из контекста.
 
-        TODO 37 (часть 2). Подсказки:
-
-        * ни ``product``, ни ``user`` в теле запроса нет — берите из
-          ``self.context`` и ``self.context["request"].user``;
-        * ``Review.objects.create(...)`` сам вызовет ``full_clean``?
-          Нет — ``save()`` не валидирует. Поэтому правило из ``clean()``
-          надо продублировать проверкой в ``validate`` (см. выше).
+        Ни ``product``, ни ``user`` клиент не присылает: иначе можно было бы
+        писать отзывы от чужого имени. ``save()`` модели не вызывает
+        ``full_clean()``, поэтому правило покупки продублировано
+        в :meth:`validate`.
         """
-        raise NotImplementedError("TODO 37: ReviewSerializer.create")
+        return Review.objects.create(
+            product=self.context["product"],
+            user=self.context["request"].user,
+            **validated_data,
+        )
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -284,7 +302,9 @@ class OrderCreateSerializer(serializers.Serializer):
           проверку в функцию (например, ``orders/validators.py``) и
           импортируйте в форму и сериализатор.
         """
-        raise NotImplementedError("TODO 39: OrderCreateSerializer.validate_contact_phone")
+        if len(re.sub(r"\D", "", value)) < 10:
+            raise serializers.ValidationError("Номер телефона неверный")
+        return value
 
 
 class CartLineSerializer(serializers.Serializer):
