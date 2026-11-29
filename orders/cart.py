@@ -107,7 +107,6 @@ class Cart:
         )
         self.save()
 
-
     def remove(self, product: Product) -> None:
         """Убирает товар из корзины полностью.
 

@@ -8,11 +8,11 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import DetailView, FormView, TemplateView, View
 
@@ -21,6 +21,7 @@ from orders.forms import CheckoutForm
 from orders.models import Order
 from orders.services import CheckoutError, create_order_from_cart
 from products.models import Product
+from users.models import User
 
 
 def _parse_quantity(raw: Any, default: int = 1) -> int:
@@ -142,7 +143,9 @@ class CheckoutView(LoginRequiredMixin, FormView):
     template_name = "orders/checkout.html"
     form_class = CheckoutForm
 
-    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+    def dispatch(
+        self, request: HttpRequest, *args: Any, **kwargs: Any
+    ) -> HttpResponseBase:
         # Проверка стоит до формы: незачем заполнять адрес доставки, если
         # заказывать нечего. И на POST тоже — иначе запрос можно отправить
         # руками и получить заказ без позиций.
@@ -168,7 +171,7 @@ class CheckoutView(LoginRequiredMixin, FormView):
         )
         return context
 
-    def form_valid(self, form: CheckoutForm) -> HttpResponse:
+    def form_valid(self, form: CheckoutForm) -> HttpResponse:  # type: ignore[override]
         """Форма прошла валидацию — создаём заказ.
 
         Ошибки бизнес-логики (товар кончился, снят с продажи) приходят
@@ -180,7 +183,8 @@ class CheckoutView(LoginRequiredMixin, FormView):
         try:
             order = create_order_from_cart(
                 cart=cart,
-                user=self.request.user,
+                # cast: LoginRequiredMixin гарантирует User, mypy этого не знает.
+                user=cast(User, self.request.user),
                 data=form.cleaned_data,
             )
         except CheckoutError as error:
@@ -208,7 +212,7 @@ class CheckoutDoneView(LoginRequiredMixin, DetailView):
         любой зарегистрированный пользователь увидел бы чужой заказ
         с адресом и телефоном. Чужой pk просто не найдётся → 404.
         """
-        return Order.objects.filter(user=self.request.user)
+        return Order.objects.filter(user=cast(User, self.request.user))
 
 
 class OrderDetailView(LoginRequiredMixin, DetailView):
@@ -224,4 +228,6 @@ class OrderDetailView(LoginRequiredMixin, DetailView):
         # подтверждаем даже факт существования заказа.
         # prefetch_related("items") избавляет шаблон от отдельного запроса
         # на каждую позицию (N+1).
-        return Order.objects.filter(user=self.request.user).prefetch_related("items")
+        return Order.objects.filter(
+            user=cast(User, self.request.user)
+        ).prefetch_related("items")

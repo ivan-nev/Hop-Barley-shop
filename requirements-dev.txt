@@ -1,0 +1,10 @@
+# Инструменты разработки: линтеры и тесты.
+# Ставятся отдельно от рабочих зависимостей, чтобы прод-образ был меньше:
+#   pip install -r requirements-dev.txt
+flake8==7.3.0
+mypy==1.19.1
+django-stubs==6.1.2
+djangorestframework-stubs==3.18.2
+pytest==9.0.1
+pytest-django==4.11.1
+pytest-cov==7.0.0

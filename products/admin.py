@@ -6,12 +6,19 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from django.contrib import admin, messages
 from django.db.models import Q, QuerySet, Sum
 from django.http import HttpRequest
 
 from orders.models import Order
-from products.models import Category, Product, ProductImage
+from products.models import (
+    Category,
+    CategoryQuerySet,
+    Product,
+    ProductImage,
+)
 
 # Статусы, в которых заказ считается состоявшимся: отменённые не в счёт.
 SOLD_ORDER_STATUSES = [
@@ -56,7 +63,10 @@ class CategoryAdmin(admin.ModelAdmin):
     def get_queryset(self, request: HttpRequest) -> QuerySet[Category]:
         # Считаем товары аннотацией: иначе на каждую строку списка уходил
         # бы отдельный COUNT (классический N+1 на «дешёвой» странице).
-        return super().get_queryset(request).with_products_count()
+        # cast — только для mypy: менеджер вернёт именно CategoryQuerySet,
+        # но стабы Django видят обычный QuerySet и не знают наших методов.
+        queryset = cast(CategoryQuerySet, super().get_queryset(request))
+        return queryset.with_products_count()
 
     @admin.display(description="товаров (без подкатегорий)", ordering="products_count")
     def products_count(self, obj: Category) -> int:

@@ -59,7 +59,7 @@ class ReviewForm(forms.ModelForm):
         :raises ValidationError: если покупки не было — ошибка покажется
             над формой, а не превратится в 500.
         """
-        cleaned_data = super().clean()
+        cleaned_data = super().clean() or {}
         if not can_review(self.user, self.product):
             raise forms.ValidationError(
                 "Оставить отзыв можно только после покупки этого товара."

@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LogoutView, PasswordChangeView
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, ListView, UpdateView
 
 from orders.cart import Cart
 from orders.models import Order
+from users.models import User
 from users.forms import ProfileForm, RegisterForm
 
 
@@ -31,14 +32,16 @@ class RegisterView(CreateView):
     template_name = "users/register.html"
     success_url = reverse_lazy("users:account")
 
-    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+    def dispatch(
+        self, request: HttpRequest, *args: Any, **kwargs: Any
+    ) -> HttpResponseBase:
         # Уже вошедшему регистрация не нужна: иначе он заведёт второй аккаунт
         # и не увидит в нём свою историю заказов.
         if request.user.is_authenticated:
             return redirect("users:account")
         return super().dispatch(request, *args, **kwargs)
 
-    def form_valid(self, form: RegisterForm) -> HttpResponse:
+    def form_valid(self, form: RegisterForm) -> HttpResponse:  # type: ignore[override]
         response = super().form_valid(form)
         # super() уже сохранил пользователя в self.object.
         # TODO 25: войти под только что созданным пользователем
@@ -60,7 +63,10 @@ class AccountView(LoginRequiredMixin, ListView):
     def get_queryset(self):
         # prefetch_related("items") — чтобы посчитать позиции заказа
         # в шаблоне без отдельного запроса на каждый заказ (проблема N+1).
-        queryset = Order.objects.filter(user=self.request.user).prefetch_related(
+        # cast: mypy видит request.user как «User или AnonymousUser»,
+        # а LoginRequiredMixin гарантирует, что здесь всегда User.
+        user = cast(User, self.request.user)
+        queryset = Order.objects.filter(user=user).prefetch_related(
             "items",
         )
         # Фильтруем только по известным статусам: мусор в адресной строке
@@ -95,7 +101,7 @@ class ProfileUpdateView(LoginRequiredMixin, UpdateView):
     def get_object(self, queryset: Any = None):
         return self.request.user
 
-    def form_valid(self, form: ProfileForm) -> HttpResponse:
+    def form_valid(self, form: ProfileForm) -> HttpResponse:  # type: ignore[override]
         messages.success(self.request, "Профиль обновлён")
         return super().form_valid(form)
 

@@ -79,7 +79,7 @@ def unique_slugify(
     """
     base = slugify(transliterate(value))[:max_length]
     if not base:
-        base = instance._meta.model_name
+        base = instance._meta.model_name or "object"
 
     model = type(instance)
     queryset = model._default_manager.exclude(pk=instance.pk)

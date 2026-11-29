@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from django.db.models import QuerySet
 from django.views.generic import DetailView, ListView
 
 from products.models import Category, Product
+from users.models import User
 from products.utils import parse_decimal
 from reviews import services as reviews_services
 from reviews.forms import ReviewForm
@@ -147,7 +148,8 @@ class ProductDetailView(DetailView):
                 "user_review": user_review,
                 "can_review": form_allowed,
                 "review_form": (
-                    ReviewForm(user=user, product=self.object)
+                    # Внутри ветки user.is_authenticated уже проверен.
+                    ReviewForm(user=cast(User, user), product=self.object)
                     if form_allowed
                     else None
                 ),

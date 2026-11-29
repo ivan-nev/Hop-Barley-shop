@@ -19,7 +19,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
@@ -48,6 +48,7 @@ from orders.services import CheckoutError, create_order_from_cart
 from products.models import Category, Product
 from products.utils import parse_decimal
 from reviews.models import Review
+from users.models import User
 
 #: Фильтры каталога: то же, что понимает шаблонная страница ``/products/``.
 CATALOG_FILTERS = [
@@ -183,7 +184,9 @@ class ReviewListCreateView(generics.ListCreateAPIView):
 
     def get_serializer_context(self) -> dict[str, Any]:
         """Кладёт товар в контекст, чтобы сериализатор его увидел."""
-        context = super().get_serializer_context()
+        # dict(...): стабы DRF объявляют результат как Mapping,
+        # а нам нужен изменяемый словарь.
+        context = dict(super().get_serializer_context())
         context["product"] = self.get_product()
         return context
 
@@ -443,7 +446,8 @@ class OrderViewSet(viewsets.ModelViewSet):
         try:
             order = create_order_from_cart(
                 cart=cart,
-                user=request.user,
+                # IsAuthenticated уже проверил вход: здесь всегда User.
+                user=cast(User, request.user),
                 data=serializer.validated_data,
             )
         except CheckoutError as exc:

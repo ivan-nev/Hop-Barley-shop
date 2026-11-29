@@ -23,7 +23,7 @@ from orders.models import Order, OrderItem
 
 # Цвета плашек статуса: (фон, цвет текста). Держим словарём, а не
 # цепочкой if-ов — добавится новый статус, добавится одна строка.
-STATUS_COLORS = {
+STATUS_COLORS: dict[str, tuple[str, str]] = {
     Order.Status.PENDING: ("#fff7e6", "#8a5a00"),
     Order.Status.PAID: ("#e8f3ff", "#0b4f8a"),
     Order.Status.SHIPPED: ("#eee9ff", "#4b2fa8"),

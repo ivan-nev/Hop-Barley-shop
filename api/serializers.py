@@ -69,7 +69,9 @@ class ProductListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = (
+        # tuple[str, ...] вместо длинного кортежа: наследник
+        # (ProductDetailSerializer) дописывает свои поля.
+        fields: tuple[str, ...] = (
             "id",
             "name",
             "slug",
@@ -128,11 +130,13 @@ class ProductDetailSerializer(ProductListSerializer):
         ``obj.images.all()`` не делает запрос в цикле, если во вьюхе есть
         ``prefetch_related("images")``.
         """
-        return ProductImageSerializer(
-            obj.images.all(),
-            many=True,
-            context=self.context,
-        ).data
+        return list(
+            ProductImageSerializer(
+                obj.images.all(),
+                many=True,
+                context=self.context,
+            ).data
+        )
 
 
 class RegisterSerializer(serializers.ModelSerializer):

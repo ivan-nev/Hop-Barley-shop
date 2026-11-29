@@ -6,7 +6,7 @@ from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import CreateView
 
@@ -23,7 +23,7 @@ class ReviewCreateView(LoginRequiredMixin, CreateView):
     form_class = ReviewForm
     template_name = "reviews/review_form.html"
 
-    def dispatch(self, request, *args, **kwargs) -> HttpResponse:
+    def dispatch(self, request, *args, **kwargs) -> HttpResponseBase:
         """Находит товар и не даёт оставить второй отзыв.
 
         :return: ответ view либо редирект на страницу товара.
@@ -60,7 +60,9 @@ class ReviewCreateView(LoginRequiredMixin, CreateView):
         context["product"] = self.product
         return context
 
-    def form_valid(self, form: ReviewForm) -> HttpResponse:
+    # ignore ниже — из-за стабов: у ModelFormMixin там ModelForm[_M],
+    # а с реальным Django наша подпись (конкретная форма) совместима.
+    def form_valid(self, form: ReviewForm) -> HttpResponse:  # type: ignore[override]
         """Сохраняет отзыв и хвалит автора.
 
         :param form: провалидированная форма.

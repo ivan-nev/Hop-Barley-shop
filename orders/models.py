@@ -16,6 +16,10 @@ from users.models import User
 class Order(models.Model):
     """Заказ пользователя."""
 
+    #: Заполняется аннотацией ``Count("items")`` в админке: обычная
+    #: аннотация-подсказка для mypy, поле в базе не создаёт.
+    items_count: int
+
     class Status(models.TextChoices):
         PENDING = "pending", "Ожидает оплаты"
         PAID = "paid", "Оплачен"

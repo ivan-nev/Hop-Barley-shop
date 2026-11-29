@@ -16,10 +16,12 @@ class UserAdmin(DjangoUserAdmin):
     list_filter = ("is_staff", "is_superuser", "is_active")
     search_fields = ("username", "email", "first_name", "last_name", "phone")
 
-    fieldsets = DjangoUserAdmin.fieldsets + (
+    # ``or ()``: в стабах Django fieldsets объявлены как «кортеж или None»,
+    # а None + кортеж — TypeError. В рантайме там всегда кортеж.
+    fieldsets = tuple(DjangoUserAdmin.fieldsets or ()) + (
         ("Дополнительно", {"fields": ("phone",)}),
     )
-    add_fieldsets = DjangoUserAdmin.add_fieldsets + (
+    add_fieldsets = tuple(DjangoUserAdmin.add_fieldsets or ()) + (
         (
             "Дополнительно",
             {

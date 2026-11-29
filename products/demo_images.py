@@ -45,20 +45,26 @@ def load_font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | Imag
     return ImageFont.load_default(size=size)
 
 
-def _shift(rgb: tuple[int, int, int], factor: float) -> tuple[int, int, int]:
+def _shift(rgb: tuple[int, ...], factor: float) -> tuple[int, int, int]:
     """Осветляет (factor > 1) или затемняет (factor < 1) цвет."""
-    return tuple(max(0, min(255, round(channel * factor))) for channel in rgb)  # type: ignore[return-value]
+    red, green, blue = rgb[:3]
+    return (
+        max(0, min(255, round(red * factor))),
+        max(0, min(255, round(green * factor))),
+        max(0, min(255, round(blue * factor))),
+    )
 
 
 def _blend(
-    start: tuple[int, int, int],
-    end: tuple[int, int, int],
+    start: tuple[int, ...],
+    end: tuple[int, ...],
     ratio: float,
 ) -> tuple[int, int, int]:
     """Смешивает два цвета: ratio=0 — start, ratio=1 — end."""
-    return tuple(  # type: ignore[return-value]
-        round(a + (b - a) * ratio) for a, b in zip(start, end)
+    red, green, blue = (
+        round(a + (b - a) * ratio) for a, b in zip(start[:3], end[:3])
     )
+    return (red, green, blue)
 
 
 def wrap_text(

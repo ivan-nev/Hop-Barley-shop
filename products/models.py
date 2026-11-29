@@ -19,7 +19,7 @@ from products.utils import unique_slugify
 INDENT_WIDTH = 3
 
 
-class CategoryQuerySet(models.QuerySet):
+class CategoryQuerySet(models.QuerySet["Category"]):
     """Дополнительные методы выборки категорий."""
 
     def roots(self) -> CategoryQuerySet:
@@ -111,6 +111,11 @@ class Category(models.Model):
     created_at = models.DateTimeField("создано", auto_now_add=True)
     updated_at = models.DateTimeField("обновлено", auto_now=True)
 
+    #: Заполняется аннотацией в ``CategoryQuerySet.with_products_count()``.
+    #: Обычная аннотация (без значения) — это подсказка для mypy и IDE,
+    #: а не поле модели: Django такие строки просто игнорирует.
+    products_count: int
+
     objects = CategoryQuerySet.as_manager()
 
     class Meta:
@@ -183,7 +188,7 @@ class CategoryNode:
         return "\u00a0" * (INDENT_WIDTH * self.depth) + "— "
 
 
-class ProductQuerySet(models.QuerySet):
+class ProductQuerySet(models.QuerySet["Product"]):
     """Дополнительные методы выборки товаров."""
 
     def active(self) -> ProductQuerySet:
@@ -298,6 +303,10 @@ class Product(models.Model):
     )
     created_at = models.DateTimeField("создано", auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField("обновлено", auto_now=True)
+
+    #: Заполняется аннотацией в ``ProductAdmin.get_queryset`` (Sum по позициям).
+    #: None — товар ещё ни разу не покупали.
+    sold_quantity: int | None
 
     objects = ProductQuerySet.as_manager()
 
