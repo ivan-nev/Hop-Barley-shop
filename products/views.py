@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.db.models import QuerySet
 from django.views.generic import DetailView, ListView
 
 from products.models import Category, Product
+from products.utils import parse_decimal
 from reviews import services as reviews_services
 from reviews.forms import ReviewForm
 
@@ -27,26 +27,6 @@ PAGE_SIZE = 12
 
 #: Сколько отзывов показывать на странице товара.
 DETAIL_REVIEWS_LIMIT = 20
-
-
-def parse_decimal(value: str | None) -> Decimal | None:
-    """Превращает значение GET-параметра в неотрицательный ``Decimal``.
-
-    Пользователь может прислать что угодно, поэтому мусор молча
-    игнорируется: некорректная цена просто не применяется как фильтр.
-
-    :param value: сырая строка из querystring.
-    :return: ``Decimal`` или ``None``, если значение пустое либо некорректное.
-    """
-    if not value:
-        return None
-    try:
-        result = Decimal(value.replace(",", ".").strip())
-    except (InvalidOperation, ValueError):
-        return None
-    if not result.is_finite() or result < 0:
-        return None
-    return result
 
 
 class ProductListView(ListView):

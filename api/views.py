@@ -10,13 +10,14 @@
 * «свои данные» фильтруются в ``get_queryset``, а не проверкой в теле
   метода: тогда чужой объект просто не находится и DRF вернёт 404.
 
-TODO в этом файле: 36, 37, 38, 39 (и 35 — см. ``RegisterView``).
+Осталось: 37 (список отзывов), 38 (корзина), 39 (заказы).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, viewsets
 from rest_framework.request import Request
@@ -32,7 +33,8 @@ from api.serializers import (
     ReviewSerializer,
 )
 from orders.models import Order
-from products.models import Product
+from products.models import Category, Product
+from products.utils import parse_decimal
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
@@ -56,27 +58,48 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             return ProductDetailSerializer
         return ProductListSerializer
 
-    def get_queryset(self) -> Any:
-        """Собирает queryset каталога с фильтрами.
+    def get_queryset(self) -> QuerySet[Product]:
+        """Собирает выборку каталога с фильтрами из query-параметров.
 
-        TODO 36. Подсказки:
+        Фильтры повторяют шаблонный каталог один в один, поэтому и хелперы
+        общие: ``search()``, ``in_price_range()``, ``sort_by()`` из
+        ``ProductQuerySet`` и ``parse_decimal`` из ``products.utils``.
 
-        * базовый набор: ``Product.objects.active().with_category()
-          .with_rating()`` — методы уже написаны в ``ProductQuerySet``;
-          ``active()`` обязателен, иначе снятые с продажи товары утекут в API;
-        * ``prefetch_related("images")`` нужен для галереи в детали;
-          но ``with_rating()`` добавляет ``Count`` — следите, чтобы
-          ``prefetch`` не превратился в N+1;
-        * параметры запроса читайте из ``self.request.query_params``:
-          ``category`` (slug), ``min_price``, ``max_price``, ``q``, ``sort``;
-        * для цены уже есть ``products.views.parse_decimal`` — импортируйте
-          его, а не пишите свой разбор строк;
-        * фильтр по категории должен включать подкатегории: у ``Category``
-          есть ``descendant_ids()``, им и пользуйтесь;
-        * ``search()``, ``in_price_range()`` и ``sort_by()`` возвращают
-          queryset, поэтому вызовы можно сцепить в одну строку.
+        Поддерживаются ``category`` (slug), ``min_price``, ``max_price``,
+        ``q`` и ``sort``.
+
+        :return: queryset, готовый к пагинации.
         """
-        raise NotImplementedError("TODO 36: ProductViewSet.get_queryset")
+        params = self.request.query_params
+
+        queryset = (
+            Product.objects.active()
+            .with_category()
+            .with_rating()
+            .search(params.get("q"))
+            .in_price_range(
+                parse_decimal(params.get("min_price")),
+                parse_decimal(params.get("max_price")),
+            )
+            .sort_by(params.get("sort"))
+        )
+
+        # Галерея нужна только детальной странице: в списке из 12 карточек
+        # это лишний запрос, который никто не увидит.
+        if getattr(self, "action", None) == "retrieve":
+            queryset = queryset.prefetch_related("images")
+
+        slug = (params.get("category") or "").strip()
+        if slug:
+            category = Category.objects.filter(slug=slug).first()
+            if category is None:
+                # Неизвестная категория — пустая страница, а не весь каталог:
+                # иначе опечатка в запросе молча отдавала бы все товары.
+                return queryset.none()
+            # Родительская категория отдаёт и товары подкатегорий.
+            queryset = queryset.filter(category__in=category.descendant_ids())
+
+        return queryset
 
 
 class ReviewListCreateView(generics.ListCreateAPIView):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+
 from django.db import models
 from django.utils.text import slugify
 
@@ -90,3 +92,25 @@ def unique_slugify(
         counter += 1
 
     return slug
+
+
+def parse_decimal(value: str | None) -> Decimal | None:
+    """Превращает значение из query-параметра в неотрицательный ``Decimal``.
+
+    Пользователь может прислать что угодно, поэтому мусор молча
+    игнорируется: некорректная цена просто не применяется как фильтр.
+    Живёт здесь, а не во вьюхе: функцию используют и шаблонный каталог,
+    и REST API.
+
+    :param value: сырая строка из querystring.
+    :return: ``Decimal`` или ``None``, если значение пустое либо некорректное.
+    """
+    if not value:
+        return None
+    try:
+        result = Decimal(value.replace(",", ".").strip())
+    except (InvalidOperation, ValueError):
+        return None
+    if not result.is_finite() or result < 0:
+        return None
+    return result
