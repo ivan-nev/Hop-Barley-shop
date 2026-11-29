@@ -15,12 +15,13 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from orders.models import Order, OrderItem
+from orders.validators import validate_phone
 from products.models import Category, Product, ProductImage
 from reviews.models import Review
 from reviews.services import can_review
@@ -293,19 +294,31 @@ class OrderCreateSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(choices=Order.PaymentMethod.choices)
 
     def validate_contact_phone(self, value: str) -> str:
-        """Проверяет телефон.
+        """Проверяет телефон тем же правилом, что и форма заказа.
 
-        TODO 39 (часть 1). Подсказки:
-
-        * в ``orders/forms.py`` уже есть такое правило:
-          ``len(re.sub(r"\\D", "", value)) < 10``;
-        * копировать его сюда — плохо: правила разъедутся. Вынесите
-          проверку в функцию (например, ``orders/validators.py``) и
-          импортируйте в форму и сериализатор.
+        Правило живёт в ``orders.validators``: копия в двух местах рано
+        или поздно разъедется. Django-исключение переводим в DRF-ошибку,
+        иначе клиент получит 500 вместо 400.
         """
-        if len(re.sub(r"\D", "", value)) < 10:
-            raise serializers.ValidationError("Номер телефона неверный")
-        return value
+        try:
+            return validate_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+
+class OrderCancelSerializer(serializers.Serializer):
+    """Тело ``PATCH /api/orders/<id>/``.
+
+    По ТЗ через API заказ можно только отменить, поэтому ``status``
+    принимает единственное значение: ``ChoiceField`` сам вернёт 400
+    на попытку «оплатить» заказ клиентским запросом.
+    """
+
+    status = serializers.ChoiceField(
+        choices=[Order.Status.CANCELLED],
+        required=False,
+        default=Order.Status.CANCELLED,
+    )
 
 
 class CartLineSerializer(serializers.Serializer):
@@ -328,3 +341,26 @@ class CartSerializer(serializers.Serializer):
     items = CartLineSerializer(many=True)
     total_price = serializers.DecimalField(max_digits=12, decimal_places=2)
     total_quantity = serializers.IntegerField()
+
+
+class CartAddSerializer(serializers.Serializer):
+    """Тело ``POST /api/cart/``: что положить и сколько.
+
+    Отдельный класс от ``CartSerializer``, потому что вход и выход
+    корзины — разные структуры: клиент присылает id и количество,
+    а в ответ получает позиции с названиями, ценами и итогом.
+    """
+
+    product_id = serializers.IntegerField()
+    quantity = serializers.IntegerField(required=False, min_value=1, default=1)
+
+
+class CartUpdateSerializer(serializers.Serializer):
+    """Тело ``PATCH /api/cart/``: новое количество для позиции.
+
+    ``min_value=0``: ноль — это «удалить позицию», отрицательное
+    количество отбивается как ошибка ввода.
+    """
+
+    product_id = serializers.IntegerField()
+    quantity = serializers.IntegerField(min_value=0)

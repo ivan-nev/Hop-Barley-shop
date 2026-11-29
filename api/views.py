@@ -8,9 +8,13 @@
 * права объявляются явно в каждой вьюхе: ``AllowAny`` для публичного
   каталога, ``IsAuthenticated`` для заказов;
 * «свои данные» фильтруются в ``get_queryset``, а не проверкой в теле
-  метода: тогда чужой объект просто не находится и DRF вернёт 404.
+  метода: тогда чужой объект просто не находится и DRF вернёт 404;
+* вход и выход описываются разными сериализаторами там, где они разные:
+  ``OrderCreateSerializer`` на вход, ``OrderSerializer`` на выход.
 
-Осталось: 37 (список отзывов), 38 (корзина), 39 (заказы).
+Схема OpenAPI собирается из объявлений у вьюх; там, где DRF не может
+угадать сам (тела корзины, ответ создания заказа), стоит ``@extend_schema``.
+Проверка: ``python manage.py spectacular --validate --fail-on-warn``.
 """
 
 from __future__ import annotations
@@ -19,12 +23,18 @@ from typing import Any
 
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
-from rest_framework import generics, permissions, viewsets
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from rest_framework import generics, permissions, status, viewsets
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.serializers import (
+    CartAddSerializer,
+    CartSerializer,
+    CartUpdateSerializer,
+    OrderCancelSerializer,
     OrderCreateSerializer,
     OrderSerializer,
     ProductDetailSerializer,
@@ -32,9 +42,30 @@ from api.serializers import (
     RegisterSerializer,
     ReviewSerializer,
 )
+from orders.cart import Cart
 from orders.models import Order
+from orders.services import CheckoutError, create_order_from_cart
 from products.models import Category, Product
 from products.utils import parse_decimal
+from reviews.models import Review
+
+#: Фильтры каталога: то же, что понимает шаблонная страница ``/products/``.
+CATALOG_FILTERS = [
+    OpenApiParameter(
+        "category",
+        str,
+        description="Slug категории; товары подкатегорий тоже попадут в выборку",
+    ),
+    OpenApiParameter("q", str, description="Поиск по названию и описанию"),
+    OpenApiParameter("min_price", float, description="Нижняя граница цены"),
+    OpenApiParameter("max_price", float, description="Верхняя граница цены"),
+    OpenApiParameter(
+        "sort",
+        str,
+        enum=["new", "price_asc", "price_desc", "popular"],
+        description="Сортировка; неизвестное значение игнорируется",
+    ),
+]
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
@@ -57,6 +88,11 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         if self.action == "retrieve":
             return ProductDetailSerializer
         return ProductListSerializer
+
+    @extend_schema(parameters=CATALOG_FILTERS)
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Список товаров с фильтрами из query-параметров (см. ``CATALOG_FILTERS``)."""
+        return super().list(request, *args, **kwargs)
 
     def get_queryset(self) -> QuerySet[Product]:
         """Собирает выборку каталога с фильтрами из query-параметров.
@@ -117,27 +153,33 @@ class ReviewListCreateView(generics.ListCreateAPIView):
         return [permissions.AllowAny()]
 
     def get_product(self) -> Product:
-        """Возвращает товар из URL.
+        """Возвращает товар из URL (только активный — как и в каталоге).
 
         ``get_object_or_404`` даёт 404 на несуществующий id — это
         правильнее, чем пустой список отзывов на «товар, которого нет».
+        Результат кэшируется: за один запрос метод вызывают дважды
+        (queryset и контекст сериализатора), а лишний запрос ни к чему.
         """
-        from django.shortcuts import get_object_or_404
+        if not hasattr(self, "_product"):
+            self._product = get_object_or_404(
+                Product.objects.active(),
+                pk=self.kwargs["product_id"],
+            )
+        return self._product
 
-        return get_object_or_404(Product, pk=self.kwargs["product_id"])
+    def get_queryset(self) -> QuerySet[Review]:
+        """Опубликованные отзывы этого товара, свежие сверху.
 
-    def get_queryset(self) -> Any:
-        """Отзывы конкретного товара.
-
-        TODO 37 (часть 3). Подсказки:
-
-        * только ``is_published=True`` — модерация в админке должна
-          что-то значить;
-        * ``select_related("user")``: в сериализаторе есть ``author``,
-          без него будет запрос на каждый отзыв;
-        * ``self.get_product()`` уже написан выше — используйте его.
+        ``is_published=False`` — отзыв, скрытый модератором в админке:
+        в API он попадать не должен, иначе модерация бессмысленна.
+        ``select_related("user")`` убирает отдельный запрос на автора
+        каждого отзыва (в сериализаторе есть поле ``author``).
         """
-        raise NotImplementedError("TODO 37: ReviewListCreateView.get_queryset")
+        return (
+            self.get_product()
+            .reviews.filter(is_published=True)
+            .select_related("user")
+        )
 
     def get_serializer_context(self) -> dict[str, Any]:
         """Кладёт товар в контекст, чтобы сериализатор его увидел."""
@@ -149,16 +191,41 @@ class ReviewListCreateView(generics.ListCreateAPIView):
 class RegisterView(generics.CreateAPIView):
     """Регистрация: ``POST /api/users/register/`` (без авторизации).
 
-    TODO 35 (по желанию, после сериализатора): сразу возвращать пару
-    токенов, чтобы клиенту не нужно было делать второй запрос на логин.
-    Понадобится ``rest_framework_simplejwt.tokens.RefreshToken`` и
-    переопределённый ``create()``.
+    Возможное улучшение (не обязательное по ТЗ): сразу возвращать пару
+    токенов, чтобы клиенту не пришлось делать второй запрос на логин.
+    Понадобится ``rest_framework_simplejwt.tokens.RefreshToken``
+    и переопределённый ``create()``.
     """
 
     permission_classes = (permissions.AllowAny,)
     serializer_class = RegisterSerializer
 
 
+@extend_schema_view(
+    get=extend_schema(summary="Текущая корзина", responses={200: CartSerializer}),
+    post=extend_schema(
+        summary="Добавить товар",
+        request=CartAddSerializer,
+        responses={201: CartSerializer},
+    ),
+    patch=extend_schema(
+        summary="Изменить количество",
+        request=CartUpdateSerializer,
+        responses={200: CartSerializer},
+    ),
+    delete=extend_schema(
+        summary="Удалить позицию или очистить корзину",
+        parameters=[
+            OpenApiParameter(
+                "product_id",
+                int,
+                required=False,
+                description="Без параметра корзина очищается целиком",
+            ),
+        ],
+        responses={200: CartSerializer},
+    ),
+)
 class CartView(APIView):
     """Корзина: ``GET/POST/PATCH/DELETE /api/cart/``.
 
@@ -188,66 +255,137 @@ class CartView(APIView):
 
     permission_classes = (permissions.AllowAny,)
 
+    # ------------------------------------------------------------------
+    # Общее для всех методов
+    # ------------------------------------------------------------------
+
+    def _cart(self) -> Cart:
+        """Корзина текущего запроса (создаётся один раз на запрос)."""
+        if not hasattr(self, "_cart_instance"):
+            self._cart_instance = Cart(self.request)
+        return self._cart_instance
+
+    def _payload(self, cart: Cart) -> dict[str, Any]:
+        """Корзина в той форме, которую описывает ``CartSerializer``.
+
+        Ключи словаря — не «как удобно», а ровно имена полей сериализатора:
+        ``CartSerializer`` читает их по именам и лишнего не прощает.
+        """
+        return {
+            "items": [
+                {
+                    "product_id": line["product"].pk,
+                    "name": line["product"].name,
+                    "price": line["product"].price,
+                    "quantity": line["quantity"],
+                    "total": line["total_price"],
+                    "stock": line["product"].stock,
+                }
+                for line in cart
+            ],
+            "total_price": cart.get_total_price(),
+            "total_quantity": len(cart),
+        }
+
+    def _response(
+        self,
+        cart: Cart,
+        *,
+        status_code: int = status.HTTP_200_OK,
+    ) -> Response:
+        """Отдаёт корзину целиком: клиенту не нужен второй запрос за итогом."""
+        return Response(CartSerializer(self._payload(cart)).data, status=status_code)
+
+    def _validated_data(self, serializer_class: type[Any]) -> dict[str, Any]:
+        """Разбирает тело запроса входным сериализатором (ошибки — 400)."""
+        serializer = serializer_class(data=self.request.data)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
+    @staticmethod
+    def _active_product(product_id: int) -> Product:
+        """Товар, который можно положить в корзину: только активный."""
+        return get_object_or_404(Product.objects.active(), pk=product_id)
+
+    # ------------------------------------------------------------------
+    # HTTP-методы
+    # ------------------------------------------------------------------
+
     def get(self, request: Request) -> Response:  # noqa: A003 — имя задано DRF
         """Отдаёт текущую корзину.
 
-        TODO 38 (часть 1). Подсказки:
-
-        * ``Cart(request)`` из ``orders.cart``;
-        * ``for line in cart`` даёт словари ``product``/``quantity``/
-          ``total_price`` — остальное (``product_id``, ``name``, ``price``,
-          ``stock``) берётся из ``line["product"]``;
-        * ``cart.get_total_price()`` — итог, ``len(cart)`` — число единиц
-          товара (у ``Cart`` есть ``__len__``, но он считает именно штуки);
-        * соберите словарь и отдайте через ``CartSerializer(...).data``:
-          тогда форма ответа будет описана в схеме OpenAPI.
+        Пустая корзина — это не 404, а 200 с пустым ``items``: для клиента
+        «корзины нет» и «корзина пуста» — одно и то же состояние.
         """
-        raise NotImplementedError("TODO 38: CartView.get")
+        return self._response(self._cart())
 
     def post(self, request: Request) -> Response:
-        """Добавляет товар в корзину.
+        """Добавляет товар в корзину: 201 и корзина целиком.
 
-        TODO 38 (часть 2). Подсказки:
-
-        * ``product_id`` и ``quantity`` приходят в ``request.data``
-          (это уже разобранный JSON или form-data);
-        * товар ищите среди **активных**: ``Product.objects.active()``,
-          иначе можно добавить в корзину снятый с продажи товар;
-        * ``Product.objects.get`` бросает ``Product.DoesNotExist`` — это
-          ваш 404, а не 500: ``get_object_or_404`` короче;
-        * ``quantity`` может быть строкой или отсутствовать — приводите
-          к int аккуратно (мусор → 400);
-        * ``Cart.add()`` сам обрежет количество по остатку, поэтому
-          отдельная проверка склада здесь не нужна;
-        * ответ — 201 и корзина целиком (переиспользуйте ``get``).
+        ``Cart.add()`` сам обрежет количество по остатку, поэтому отдельная
+        проверка склада здесь не нужна. Отдельно отбивается только товар,
+        которого нет вовсе: иначе ``add()`` молча ничего не сделает,
+        а клиент получит 201 и решит, что товар в корзине.
         """
-        raise NotImplementedError("TODO 38: CartView.post")
+        data = self._validated_data(CartAddSerializer)
+        product = self._active_product(data["product_id"])
+        if product.stock <= 0:
+            raise ValidationError({"product_id": "Товара нет в наличии"})
+
+        cart = self._cart()
+        cart.add(product, quantity=data["quantity"])
+        return self._response(cart, status_code=status.HTTP_201_CREATED)
 
     def patch(self, request: Request) -> Response:
         """Меняет количество позиции (0 — удалить).
 
-        TODO 38 (часть 3). Подсказки:
-
-        * почти всё как в ``post``, только вызывается ``Cart.update()``;
-        * убедитесь, что товар уже в корзине: ``update()`` не создаёт
-          позицию с нуля, и молчаливое «ничего не произошло» клиента
-          запутает — верните 404;
-        * отрицательное количество — это не «минус два пива», это ошибка
-          ввода: либо 400, либо трактуйте как удаление (как ``update``).
+        ``Cart.update()`` не создаёт позицию с нуля, поэтому товар, которого
+        в корзине нет, — это 404: молчаливое «ничего не произошло» клиента
+        запутает.
         """
-        raise NotImplementedError("TODO 38: CartView.patch")
+        data = self._validated_data(CartUpdateSerializer)
+        product = self._active_product(data["product_id"])
+
+        cart = self._cart()
+        if str(product.pk) not in cart.cart:
+            raise NotFound("Этого товара нет в корзине")
+
+        cart.update(product, quantity=data["quantity"])
+        return self._response(cart)
 
     def delete(self, request: Request) -> Response:
         """Удаляет позицию или очищает корзину.
 
-        TODO 38 (часть 4). Подсказки:
-
-        * ``request.query_params.get("product_id")`` — query string,
-          а не тело: у DELETE тело редко доходит до сервера;
-        * без параметра — ``Cart.clear()``;
-        * проверьте, что позиция вообще была, иначе 404.
+        ``product_id`` берём из query string, а не из тела: тело DELETE
+        доходит до сервера далеко не всегда (прокси и клиенты его
+        отбрасывают).
         """
-        raise NotImplementedError("TODO 38: CartView.delete")
+        raw_id = request.query_params.get("product_id")
+        cart = self._cart()
+
+        if not raw_id:
+            cart.clear()
+            return self._response(cart)
+
+        try:
+            product_id = int(raw_id)
+        except (TypeError, ValueError):
+            raise ValidationError(
+                {"product_id": "Ожидается целое число"},
+            ) from None
+
+        if str(product_id) not in cart.cart:
+            raise NotFound("Этого товара нет в корзине")
+
+        product = Product.objects.filter(pk=product_id).first()
+        if product is None:
+            # Товар удалили из каталога, пока он лежал в корзине:
+            # Cart.remove() хочет объект, поэтому чистим id напрямую.
+            cart.cart.pop(str(product_id), None)
+            cart.save()
+        else:
+            cart.remove(product)
+        return self._response(cart)
 
 
 class OrderViewSet(viewsets.ModelViewSet):
@@ -271,68 +409,86 @@ class OrderViewSet(viewsets.ModelViewSet):
             return OrderCreateSerializer
         return OrderSerializer
 
-    def get_queryset(self) -> Any:
-        """Только заказы текущего пользователя.
+    def get_queryset(self) -> QuerySet[Order]:
+        """Только заказы текущего пользователя, свежие сверху.
 
-        TODO 39 (часть 1). Подсказки:
-
-        * фильтр ``user=self.request.user`` обязателен: без него любой
-          авторизованный клиент прочитает чужие адреса и телефоны;
-        * ``prefetch_related("items")`` — иначе на каждый заказ по запросу;
-        * сортировка: свежие сверху (``-created_at``).
+        ``filter(user=...)`` обязателен: без него любой авторизованный
+        клиент прочитал бы чужие адреса, телефоны и суммы.
+        ``prefetch_related("items")`` убирает запрос на позиции каждого
+        заказа в списке.
         """
-        raise NotImplementedError("TODO 39: OrderViewSet.get_queryset")
+        user = self.request.user
+        if not user.is_authenticated:
+            # Страховка для генератора схемы и любых вызовов вне запроса.
+            return Order.objects.none()
+        return (
+            Order.objects.filter(user=user)
+            .prefetch_related("items")
+            .order_by("-created_at")
+        )
 
+    @extend_schema(request=OrderCreateSerializer, responses={201: OrderSerializer})
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """Оформляет заказ.
+        """Оформляет заказ из сессионной корзины.
 
-        TODO 39 (часть 2). Подсказки:
-
-        * сериализатор: ``OrderCreateSerializer(data=request.data)``,
-          ``is_valid(raise_exception=True)``;
-        * дальше — ``orders.services.create_order_from_cart(cart=Cart(request),
-          user=request.user, data=serializer.validated_data)``: это тот же
-          код, что использует сайт, поэтому правила одни;
-        * сервис бросает ``CheckoutError`` (пустая корзина, нет товара,
-          не хватает остатка) — это 400 с человеческим текстом
-          (``str(exc)``), а не 500;
-        * после успеха корзину надо очистить: ``cart.clear()``;
-        * ответ — 201 и ``OrderSerializer(order).data``
-          (``self.get_serializer`` уже вернёт ``OrderCreateSerializer``,
-          поэтому сериализатор ответа создавайте вручную).
+        Состав заказа клиент не присылает: корзина живёт в сессии, иначе
+        любой мог бы «нарисовать» себе заказ из чужих цен. Дальше работает
+        ``create_order_from_cart`` — тот же сервис, что и у сайта, со
+        блокировкой остатков, снапшотом цен и письмами после COMMIT.
         """
-        raise NotImplementedError("TODO 39: OrderViewSet.create")
+        serializer = OrderCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
+        cart = Cart(request)
+        try:
+            order = create_order_from_cart(
+                cart=cart,
+                user=request.user,
+                data=serializer.validated_data,
+            )
+        except CheckoutError as exc:
+            # Пустая корзина, снятый с продажи товар, нехватка остатка:
+            # это 400 с человеческим текстом, а не 500.
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Корзина больше не нужна: товары переехали в заказ.
+        cart.clear()
+        return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses={200: OrderSerializer})
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """``DELETE /api/orders/<id>/`` — отмена заказа."""
         order = self.get_object()
         return self._cancel(order)
 
+    @extend_schema(request=OrderCancelSerializer, responses={200: OrderSerializer})
     def partial_update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """``PATCH /api/orders/<id>/`` — по ТЗ здесь тоже отмена.
 
-        Разрешаем только переход в ``cancelled``. Молча игнорировать
-        остальные поля нельзя: клиент решит, что сохранил изменения.
+        Разрешён только переход в ``cancelled``: сериализатор отклонит
+        любое другое значение статуса с 400 — молча игнорировать чужие
+        поля нельзя, клиент решит, что сохранил изменения.
         """
-        order = self.get_object()
-        requested = request.data.get("status")
-        if requested not in (None, Order.Status.CANCELLED):
-            return Response(
-                {"status": ["Через API можно только отменить заказ."]},
-                status=400,
-            )
-        return self._cancel(order)
+        serializer = OrderCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._cancel(self.get_object())
 
     def _cancel(self, order: Order) -> Response:
         """Переводит заказ в ``cancelled``, если модель это разрешает.
 
-        TODO 39 (часть 3). Подсказки:
-
-        * правило уже есть: ``order.can_be_cancelled`` (только ``pending``
-          и ``paid``); если нельзя — 400 с объяснением;
-        * меняйте статус через ``order.save(update_fields=["status"])``;
-        * известное ограничение проекта: остатки на склад не возвращаются
-          (см. комментарий в ``orders/admin.py``) — так же и здесь;
-        * верните 200 и ``OrderSerializer(order).data``.
+        Известное ограничение проекта: остатки на склад не возвращаются
+        (так же ведёт себя массовое действие в админке).
         """
-        raise NotImplementedError("TODO 39: OrderViewSet._cancel")
+        if not order.can_be_cancelled:
+            raise ValidationError(
+                {
+                    "status": (
+                        f"Заказ в статусе «{order.get_status_display()}» "
+                        "отменить нельзя"
+                    ),
+                },
+            )
+
+        order.status = Order.Status.CANCELLED
+        order.save(update_fields=["status"])
+        return Response(OrderSerializer(order).data)

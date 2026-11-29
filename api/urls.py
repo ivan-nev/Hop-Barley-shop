@@ -24,16 +24,17 @@ URL                                          Вьюха                    Ав�
 Руками писать ``path()`` для каждого действия не нужно — это и есть
 смысл ViewSet'ов.
 
-TODO 40 (документация). Когда эндпоинты заработают:
+Документация:
 
-1. ``python manage.py spectacular --file schema.yml --validate`` —
-   проверить, что схема собирается без предупреждений;
-2. добавить ``@extend_schema`` / ``@extend_schema_view`` в ``api/views.py``
-   там, где схема угадывает неправильно: у ``CartView`` (тело запроса
-   описано только словами в докстроке) и у ``OrderViewSet.create``
-   (вход — ``OrderCreateSerializer``, выход — ``OrderSerializer``);
-3. открыть ``/api/docs/`` и пройти по эндпоинтам через кнопку Authorize:
-   ``Bearer <access token>`` из ``/api/users/login/``.
+* ``/api/schema/`` — OpenAPI 3 в YAML, ``/api/docs/`` — Swagger UI;
+* тела корзины и ответы заказов описаны через ``@extend_schema``
+  в ``api/views.py`` (иначе генератор их не угадает);
+* проверить схему перед коммитом:
+
+  ``python manage.py spectacular --validate --fail-on-warn``
+
+* в Swagger нажать Authorize и вставить ``Bearer <access>`` из
+  ``/api/users/login/``.
 """
 
 from __future__ import annotations
