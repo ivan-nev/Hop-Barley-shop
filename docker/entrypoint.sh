@@ -9,8 +9,17 @@ set -eu
 echo "[entrypoint] миграции"
 python manage.py migrate --noinput
 
-echo "[entrypoint] сборка статики"
-python manage.py collectstatic --noinput
+# Статику собираем только в боевом режиме: там её отдаёт WhiteNoise и
+# DEBUG выключен. В разработке collectstatic не нужен (runserver отдаёт
+# файлы сам), и он вреден: на примонтированном с Windows каталоге
+# WhiteNoise не может выставить время файла и падает с
+# "PermissionError: Operation not permitted: .../style.css.gz".
+if [ "${DJANGO_DEBUG:-False}" = "True" ]; then
+    echo "[entrypoint] DEBUG=True: статику отдаёт runserver, collectstatic пропущен"
+else
+    echo "[entrypoint] сборка статики"
+    python manage.py collectstatic --noinput
+fi
 
 # Демо-данные только по запросу: в бою каталог наполняют через админку.
 if [ "${DJANGO_SEED_DEMO:-False}" = "True" ]; then
