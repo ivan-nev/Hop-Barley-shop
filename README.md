@@ -104,7 +104,9 @@ docker compose up --build
 * правки в коде подхватываются автоматически (runserver + монтирование);
 * письма печатаются в `docker compose logs -f web`;
 * данные базы живут в томе `shop-dev_pgdata` и переживают `down`;
-  стереть вместе с данными — `docker compose down -v`.
+  стереть вместе с данными — `docker compose down -v`;
+* статику в разработке собирать не нужно: `collectstatic` пропускается,
+  файлы отдаёт runserver. Сборка включается сама, когда `DEBUG=False`.
 
 Полезное:
 
@@ -113,6 +115,25 @@ docker compose exec web python manage.py createsuperuser
 docker compose exec web python manage.py shell
 docker compose exec db psql -U shop -d shop
 docker compose logs -f web
+```
+
+Тот же образ умеет работать как боевой (gunicorn + WhiteNoise). Проверить
+это локально, не трогая сайт на 8000, можно так:
+
+```bash
+docker run -d --name shop-probe --network shop-dev_default \
+  -p 127.0.0.1:8010:8000 \
+  -e DJANGO_DEBUG=False \
+  -e DJANGO_SECRET_KEY=<любой-длинный> \
+  -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 \
+  -e POSTGRES_DB=shop -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=<пароль-из-.env> \
+  -e POSTGRES_HOST=db -e EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend \
+  shop-dev-web:latest
+
+curl -I http://127.0.0.1:8010/                       # 200, Server: gunicorn
+curl -sI -H "Accept-Encoding: gzip" \
+  http://127.0.0.1:8010/static/css/style.css         # Content-Encoding: gzip
+docker rm -f shop-probe
 ```
 
 Если нужен только контейнер с базой, а django крутится в `.venv`
