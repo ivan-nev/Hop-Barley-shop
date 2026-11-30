@@ -76,7 +76,7 @@ services:
       - traefik.docker.network=${PROXY_NETWORK:-traefik_proxy-network}
 
       # --- https ---
-      - traefik.http.routers.shop.rule=Host(`${PROJECT_DOMAIN:-shop.example.com}`)
+      - traefik.http.routers.shop.rule=Host(`${PROJECT_DOMAIN:?укажите домен магазина в .env.production}`)
       - traefik.http.routers.shop.entrypoints=websecure
       # Тот же резолвер, что у дашборда Traefik: сертификат выпустится сам.
       - traefik.http.routers.shop.tls.certresolver=le
@@ -86,7 +86,7 @@ services:
       # --- http -> https ---
       # Держим редирект на стороне Traefik: приложению тогда не нужно
       # отвлекаться на него, а healthcheck видит обычный 200.
-      - traefik.http.routers.shop-http.rule=Host(`${PROJECT_DOMAIN:-shop.example.com}`)
+      - traefik.http.routers.shop-http.rule=Host(`${PROJECT_DOMAIN:?укажите домен магазина в .env.production}`)
       - traefik.http.routers.shop-http.entrypoints=web
       - traefik.http.routers.shop-http.middlewares=shop-https
       - traefik.http.middlewares.shop-https.redirectscheme.scheme=https
@@ -105,7 +105,7 @@ services:
 
           request = urllib.request.Request(
               "http://127.0.0.1:8000/api/products/",
-              headers={"Host": "${PROJECT_DOMAIN:-shop.example.com}"},
+              headers={"Host": "${PROJECT_DOMAIN:?укажите домен магазина в .env.production}"},
           )
           with urllib.request.urlopen(request, timeout=5) as response:
               sys.exit(0 if response.status == 200 else 1)
