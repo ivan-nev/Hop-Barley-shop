@@ -1,0 +1,135 @@
+# Боевой запуск: магазин на https://shop.example.com за существующим Traefik.
+#
+#   cp .env.production.example .env.production
+#   nano .env.production                       # секреты, домен, почта
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#   docker compose --env-file .env.production -f docker-compose.prod.yml logs -f web
+#
+# Флаг --env-file обязателен: Compose подставляет ${PROJECT_DOMAIN},
+# ${PROXY_NETWORK} и пароли именно из него. Значения из env_file: попадают
+# только внутрь контейнера и на подстановку в этом файле не влияют.
+#
+# Traefik уже работает отдельным контейнером (docker-compose.traefik.yml) и
+# слушает 80/443. Этот файл НЕ поднимает второй прокси и НЕ публикует порты:
+# он подключает web к внешней сети Traefik, а маршрутизацию и сертификаты
+# Let's Encrypt задаёт метками на контейнере. Так на одной машине могут жить
+# сколько угодно сайтов — конфликта за порт 443 не будет.
+
+name: shop
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?задайте POSTGRES_DB в .env.production (нужен флаг --env-file)}
+      POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER в .env.production (нужен флаг --env-file)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env.production (нужен флаг --env-file)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: always
+    # База доступна только контейнерам своей сети: наружу порт 5432 не торчит.
+    networks:
+      - internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  web:
+    build:
+      context: .
+    image: shop-web:latest
+    command: >
+      gunicorn shop.wsgi:application
+      --bind 0.0.0.0:8000
+      --workers ${GUNICORN_WORKERS:-3}
+      --threads ${GUNICORN_THREADS:-2}
+      --timeout 60
+      --access-logfile -
+      --error-logfile -
+    env_file:
+      - .env.production
+    environment:
+      # Адрес базы задаём здесь, а не в файле: внутри compose он всегда db.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    volumes:
+      # Загруженные картинки товаров должны пережить пересборку образа.
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+    networks:
+      - internal   # к базе
+      - proxy      # к Traefik
+    labels:
+      - traefik.enable=true
+      # Если у контейнера несколько сетей, Traefik обязан знать, по какой
+      # к нему ходить. Иначе часть запросов уйдёт в никуда.
+      - traefik.docker.network=${PROXY_NETWORK:-traefik_proxy-network}
+
+      # --- https ---
+      - traefik.http.routers.shop.rule=Host(`${PROJECT_DOMAIN:-shop.example.com}`)
+      - traefik.http.routers.shop.entrypoints=websecure
+      # Тот же резолвер, что у дашборда Traefik: сертификат выпустится сам.
+      - traefik.http.routers.shop.tls.certresolver=le
+      - traefik.http.routers.shop.service=shop
+      - traefik.http.services.shop.loadbalancer.server.port=8000
+
+      # --- http -> https ---
+      # Держим редирект на стороне Traefik: приложению тогда не нужно
+      # отвлекаться на него, а healthcheck видит обычный 200.
+      - traefik.http.routers.shop-http.rule=Host(`${PROJECT_DOMAIN:-shop.example.com}`)
+      - traefik.http.routers.shop-http.entrypoints=web
+      - traefik.http.routers.shop-http.middlewares=shop-https
+      - traefik.http.middlewares.shop-https.redirectscheme.scheme=https
+      - traefik.http.middlewares.shop-https.redirectscheme.permanent=true
+    healthcheck:
+      # Проверяем не «жив ли процесс», а «отвечает ли сайт с базой»:
+      # /api/products/ делает реальный запрос в БД.
+      # Host подставляем вручную — иначе Django ответит 400 DisallowedHost.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import sys
+          import urllib.request
+
+          request = urllib.request.Request(
+              "http://127.0.0.1:8000/api/products/",
+              headers={"Host": "${PROJECT_DOMAIN:-shop.example.com}"},
+          )
+          with urllib.request.urlopen(request, timeout=5) as response:
+              sys.exit(0 if response.status == 200 else 1)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  # Сеть создана docker-compose.traefik.yml. external: true означает
+  # «не создавай, а подключись к уже существующей».
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-traefik_proxy-network}
+  # Внутренняя сеть для web<->db. Без неё контейнеры видели бы друг друга
+  # в общей сети Traefik, где живут чужие сервисы.
+  internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+  media:

@@ -1,0 +1,37 @@
+# Что не нужно тащить внутрь образа.
+#
+# Важно: .env в образ не попадает. Конфигурация приходит из окружения
+# (docker compose env_file), иначе секреты осели бы в слоях образа,
+# откуда их видно любому, у кого есть доступ к docker.
+
+.git
+.gitignore
+.github
+.idea
+.vscode
+.venv
+venv
+
+__pycache__
+*.py[cod]
+*.egg-info
+.mypy_cache
+.pytest_cache
+.coverage
+htmlcov
+
+db.sqlite3
+*.sqlite3
+media
+staticfiles
+
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+docker-compose.traefik.yml
+docs
+06 Project M3-1.md
+README.md
+tests

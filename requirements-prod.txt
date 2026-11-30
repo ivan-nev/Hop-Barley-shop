@@ -1,0 +1,12 @@
+# Зависимости для продакшен-образа.
+#   docker build / docker compose -f docker-compose.prod.yml
+#
+# Отдельно от requirements.txt не из-за лени: gunicorn — UNIX-сервер, он
+# не нужен и не работает на Windows, где ведётся разработка. Так
+# requirements.txt остаётся полностью установимым на любой ОС.
+
+-r requirements.txt
+
+# WSGI-сервер. runserver в бою не используют: он однопоточный,
+# не перезапускает упавших воркеров и явно предупреждает об этом в логах.
+gunicorn==23.0.0
