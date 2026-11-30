@@ -12,16 +12,17 @@
 ## Содержание
 
 1. [Стек](#стек)
-2. [Быстрый старт без Docker](#быстрый-старт-без-docker)
+2. [Быстрый старт](#быстрый-старт)
 3. [Запуск в Docker (разработка)](#запуск-в-docker-разработка)
-4. [Продакшен: магазин за существующим Traefik](#продакшен-магазин-за-существующим-traefik)
-5. [Почта через Yandex Cloud Postbox](#почта-через-yandex-cloud-postbox)
-6. [Тесты и линтеры](#тесты-и-линтеры)
-7. [REST API и JWT](#rest-api-и-jwt)
-8. [Переменные окружения](#переменные-окружения)
-9. [Структура проекта](#структура-проекта)
-10. [Что проверяющий смотрит в первую очередь](#что-проверяющий-смотрит-в-первую-очередь)
-11. [Если что-то не работает](#если-что-то-не-работает)
+4. [База данных](#база-данных)
+5. [Продакшен: магазин за существующим Traefik](#продакшен-магазин-за-существующим-traefik)
+6. [Почта через Yandex Cloud Postbox](#почта-через-yandex-cloud-postbox)
+7. [Тесты и линтеры](#тесты-и-линтеры)
+8. [REST API и JWT](#rest-api-и-jwt)
+9. [Переменные окружения](#переменные-окружения)
+10. [Структура проекта](#структура-проекта)
+11. [Что проверяющий смотрит в первую очередь](#что-проверяющий-смотрит-в-первую-очередь)
+12. [Если что-то не работает](#если-что-то-не-работает)
 
 ---
 
@@ -31,7 +32,7 @@
 |---|---|
 | Язык, фреймворк | Python 3.14, Django 6.1 |
 | REST API | Django REST Framework 3.18, SimpleJWT, drf-spectacular |
-| База данных | PostgreSQL 17 (в бою и в Docker), SQLite (быстрый локальный старт) |
+| База данных | PostgreSQL 16 (везде: локально в Docker и в бою), SQLite — только режим «посмотреть без Docker» |
 | Фронтенд | Django-шаблоны, ванильный CSS, минимум JS |
 | Изображения | Pillow (генерация демо-картинок) |
 | Статика в бою | WhiteNoise |
@@ -43,20 +44,33 @@
 
 ---
 
-## Быстрый старт без Docker
+## Быстрый старт
 
-Самый короткий путь: SQLite, письма в консоль, ничего настраивать не нужно.
+База — PostgreSQL, она поднимается одним контейнером. Сам django удобнее
+запускать в `.venv` на хосте: autoreload, отладчик, привычные команды.
+
+### 1. База в Docker
 
 ```bash
 git clone <repo> shop && cd shop
+cp .env.example .env                 # пароль в примере учебный, поменяйте на свой
+docker compose up -d db
+docker compose ps db                 # ждём «Up (healthy)»
+```
 
+`docker-compose.yml` публикует базу только на `127.0.0.1:5432`, поэтому она
+не видна в локальной сети. Если порт занят другой базой, поставьте в `.env`
+`POSTGRES_HOST_PORT=5433` и `POSTGRES_PORT=5433`.
+
+### 2. Приложение
+
+```bash
 python -m venv .venv
 source .venv/Scripts/activate        # Windows (Git Bash)
 # source .venv/bin/activate          # Linux / macOS
 
 pip install -r requirements.txt
 
-cp .env.example .env                 # ключ можно оставить учебный
 python manage.py migrate
 python manage.py seed_catalog        # демо-каталог: 11 категорий, 18 товаров
 python manage.py createsuperuser
@@ -66,9 +80,13 @@ python manage.py runserver
 Сайт — http://127.0.0.1:8000/ , админка — http://127.0.0.1:8000/admin/ ,
 Swagger — http://127.0.0.1:8000/api/docs/ .
 
-Если хочется сразу на PostgreSQL, раскомментируйте блок `POSTGRES_*` в `.env`
-и поднимите базу: `docker run -d --name shop-db -p 5432:5432 \
--e POSTGRES_DB=shop -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=shop postgres:17-alpine`.
+### Если Docker недоступен: SQLite
+
+Проект умеет работать без базы в контейнере: закомментируйте `POSTGRES_DB`
+в `.env`, и он возьмёт локальный `db.sqlite3`. Это режим «посмотреть за две
+минуты», а не рабочий: на SQLite не проверяется регистронезависимый поиск
+по кириллице (нет `lower()` для не-ASCII) и легко поймать разницу в
+поведении с боевой базой. Для тестов и разработки используйте PostgreSQL.
 
 ---
 
@@ -95,6 +113,82 @@ docker compose exec web python manage.py createsuperuser
 docker compose exec web python manage.py shell
 docker compose exec db psql -U shop -d shop
 docker compose logs -f web
+```
+
+Если нужен только контейнер с базой, а django крутится в `.venv`
+(обычный режим работы):
+
+```bash
+docker compose up -d db            # база на 127.0.0.1:5432
+python manage.py runserver         # POSTGRES_HOST=127.0.0.1 из .env
+```
+
+---
+
+## База данных
+
+PostgreSQL работает в контейнере, данные лежат в именованном томе
+`shop-dev_pgdata`. Миграции применяются командой `migrate` (или самим
+контейнером при старте — это делает `docker/entrypoint.sh`).
+
+```bash
+docker compose up -d db                      # поднять
+docker compose stop db                       # остановить, данные остаются
+docker compose down -v                       # удалить вместе с данными
+docker compose exec db psql -U shop -d shop  # psql внутри контейнера
+python manage.py showmigrations              # что применено
+```
+
+Резервная копия и восстановление:
+
+```bash
+docker compose exec -T db pg_dump -U shop shop > backup.sql
+docker compose exec -T db psql -U shop -d shop < backup.sql
+```
+
+### Как данные переезжали с SQLite
+
+Если база уже наполнена на SQLite (или нужно перелить данные на другой
+сервер), работает штатный механизм Django — `dumpdata` и `loaddata`:
+
+```bash
+# 1. снять дамп со старой базы (POSTGRES_DB в этот момент закомментирован)
+python manage.py dumpdata --exclude contenttypes --exclude auth.permission \
+  --exclude admin.logentry --exclude sessions -o dump.json
+
+# 2. включить PostgreSQL в .env и создать схему
+python manage.py migrate
+
+# 3. залить данные
+python manage.py loaddata dump.json
+```
+
+`contenttypes` и `auth.permission` исключаются намеренно: они создаются
+миграциями, и в дампе они только мешают. `loaddata` сам сдвигает
+последовательности PostgreSQL, поэтому новые записи не пытаются занять
+занятые `id`. Проверить перенос можно так:
+
+```bash
+python manage.py shell -c "
+from products.models import Category, Product
+from orders.models import Order
+print(Category.objects.count(), Product.objects.count(), Order.objects.count())
+"
+```
+
+Тесты на PostgreSQL идут на отдельной базе `shop_test` (создаётся и
+удаляется автоматически, имя задаётся через `POSTGRES_TEST_DB`), рабочую
+базу они не трогают. На PostgreSQL проходит на один тест больше, чем на
+SQLite: поиск по кириллице без учёта регистра.
+
+### Если Docker Hub недоступен
+
+Образ базы задаётся переменной `POSTGRES_IMAGE` (по умолчанию
+`postgres:16-alpine`). Если из вашей сети Docker Hub не качается,
+подставьте зеркало, не меняя репозиторий:
+
+```dotenv
+POSTGRES_IMAGE=mirror.gcr.io/library/postgres:16-alpine
 ```
 
 ---
@@ -268,7 +362,7 @@ send_mail('Тест', 'Письмо из магазина', None, ['свой-а�
 ```bash
 pip install -r requirements-dev.txt
 
-python -m pytest                              # 107 тестов, 1 пропускается на SQLite
+python -m pytest                              # 108 тестов
 python -m pytest --cov --cov-report=term-missing   # покрытие ~83%
 python -m flake8                              # 0 замечаний
 python -m mypy api orders products reviews users shop tests
@@ -282,7 +376,9 @@ python -m mypy api orders products reviews users shop tests
 боевые настройки (SMTP, secure-куки, ALLOWED_HOSTS).
 
 Один тест помечен `skipif` для SQLite: регистронезависимый поиск по
-кириллице требует `lower()` из PostgreSQL. На боевой базе он выполняется.
+кириллице требует `lower()` из PostgreSQL. На рабочей базе он
+выполняется, поэтому на PostgreSQL проходят все 108 тестов, а на
+SQLite будет «107 passed, 1 skipped».
 
 ## REST API и JWT
 
@@ -348,7 +444,11 @@ curl -s -X POST https://shop.example.com/api/orders/ \
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://shop.example.com` — иначе POST отклоняются |
 | `DJANGO_SERVE_MEDIA` | отдавать фото товаров силами Django (в бою `True`) |
 | `DJANGO_SECURE_SSL_REDIRECT` | в бою `False`: редирект делает Traefik |
-| `POSTGRES_*` | база; если `POSTGRES_DB` не задан — SQLite |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | база; если `POSTGRES_DB` не задан — SQLite |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | где искать базу: `127.0.0.1`, если django на хосте |
+| `POSTGRES_HOST_PORT` | внешний порт контейнера с базой (если 5432 занят) |
+| `POSTGRES_IMAGE` | образ базы, по умолчанию `postgres:16-alpine` |
+| `POSTGRES_TEST_DB` | имя тестовой базы, по умолчанию `shop_test` |
 | `PROJECT_DOMAIN` | домен для меток Traefik |
 | `PROXY_NETWORK` | имя внешней сети Traefik |
 | `EMAIL_*`, `DEFAULT_FROM_EMAIL`, `MANAGER_EMAIL` | почта (см. раздел про Postbox) |
@@ -392,8 +492,9 @@ shop/
 - [x] Отзывы: только после покупки, один на товар, модерация
 - [x] REST API: DRF, JWT, пагинация, фильтры, Swagger, схема без предупреждений
 - [x] Аннотации типов и docstrings, mypy без ошибок, flake8 без замечаний
-- [x] pytest-django: 107 тестов, бизнес-правила покрыты
-- [x] PostgreSQL и Docker Compose (локально и в бою)
+- [x] pytest-django: 108 тестов, бизнес-правила покрыты
+- [x] PostgreSQL как основная база (данные перенесены с SQLite)
+- [x] Docker Compose для локальной работы и для боя
 - [x] README с установкой, запуском, JWT-примерами, тестами, структурой
 - [x] Бой: HTTPS, HTTP→HTTPS, HSTS, secure-cookies, не-root в контейнере
 - [x] Почта через реальный SMTP-провайдер (Postbox)

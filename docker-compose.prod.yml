@@ -19,7 +19,7 @@ name: shop
 
 services:
   db:
-    image: postgres:17-alpine
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?задайте POSTGRES_DB в .env.production (нужен флаг --env-file)}
       POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER в .env.production (нужен флаг --env-file)}
