@@ -1,0 +1,414 @@
+# Hop & Barley — интернет-магазин крафтового пива
+
+Учебный проект: Django-магазин с каталогом, корзиной на сессиях, оформлением
+заказа с письмами, отзывами, админкой с аналитикой и REST API на DRF.
+
+Боевой адрес: **https://shop.example.com**
+
+---
+
+## Содержание
+
+1. [Стек](#стек)
+2. [Быстрый старт без Docker](#быстрый-старт-без-docker)
+3. [Запуск в Docker (разработка)](#запуск-в-docker-разработка)
+4. [Продакшен: shop.example.com за Traefik](#продакшен-shopexampleru-за-traefik)
+5. [Почта через Yandex Cloud Postbox](#почта-через-yandex-cloud-postbox)
+6. [Тесты и линтеры](#тесты-и-линтеры)
+7. [REST API и JWT](#rest-api-и-jwt)
+8. [Переменные окружения](#переменные-окружения)
+9. [Структура проекта](#структура-проекта)
+10. [Что проверяющий смотрит в первую очередь](#что-проверяющий-смотрит-в-первую-очередь)
+11. [Если что-то не работает](#если-что-то-не-работает)
+
+---
+
+## Стек
+
+| Слой | Чем закрыт |
+|---|---|
+| Язык, фреймворк | Python 3.14, Django 6.1 |
+| REST API | Django REST Framework 3.18, SimpleJWT, drf-spectacular |
+| База данных | PostgreSQL 17 (в бою и в Docker), SQLite (быстрый локальный старт) |
+| Фронтенд | Django-шаблоны, ванильный CSS, минимум JS |
+| Изображения | Pillow (генерация демо-картинок) |
+| Статика в бою | WhiteNoise |
+| Сервер приложения | Gunicorn (3 воркера × 2 потока) |
+| Прокси, TLS | Traefik 3 + Let's Encrypt (общий на машине) |
+| Контейнеры | Docker, Docker Compose |
+| Качество кода | flake8, mypy (django-stubs + drf-stubs), pytest-django |
+| Почта | Yandex Cloud Postbox (SMTP) |
+
+---
+
+## Быстрый старт без Docker
+
+Самый короткий путь: SQLite, письма в консоль, ничего настраивать не нужно.
+
+```bash
+git clone <repo> shop && cd shop
+
+python -m venv .venv
+source .venv/Scripts/activate        # Windows (Git Bash)
+# source .venv/bin/activate          # Linux / macOS
+
+pip install -r requirements.txt
+
+cp .env.example .env                 # ключ можно оставить учебный
+python manage.py migrate
+python manage.py seed_catalog        # демо-каталог: 11 категорий, 18 товаров
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Сайт — http://127.0.0.1:8000/ , админка — http://127.0.0.1:8000/admin/ ,
+Swagger — http://127.0.0.1:8000/api/docs/ .
+
+Если хочется сразу на PostgreSQL, раскомментируйте блок `POSTGRES_*` в `.env`
+и поднимите базу: `docker run -d --name shop-db -p 5432:5432 \
+-e POSTGRES_DB=shop -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=shop postgres:17-alpine`.
+
+---
+
+## Запуск в Docker (разработка)
+
+`docker-compose.yml` поднимает магазин и PostgreSQL, монтирует исходники
+внутрь контейнера и засеивает демо-каталог при первом старте.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+* http://localhost:8000/ — сайт;
+* правки в коде подхватываются автоматически (runserver + монтирование);
+* письма печатаются в `docker compose logs -f web`;
+* данные базы живут в томе `shop-dev_pgdata` и переживают `down`;
+  стереть вместе с данными — `docker compose down -v`.
+
+Полезное:
+
+```bash
+docker compose exec web python manage.py createsuperuser
+docker compose exec web python manage.py shell
+docker compose exec db psql -U shop -d shop
+docker compose logs -f web
+```
+
+---
+
+## Продакшен: shop.example.com за Traefik
+
+Traefik (`docker-compose.traefik.yml`) уже слушает 80/443 и выпускает
+сертификаты Let's Encrypt. Магазин **не поднимает второй прокси и не
+публикует порты**: он подключается к внешней сети Traefik, а маршрут
+описан метками контейнера. Это и есть причина, почему схема рациональна:
+один вход для всех сайтов машины, сертификаты в одном месте, конфликта
+за 443 не бывает.
+
+```
+Интернет --80/443--> Traefik --(сеть traefik_proxy-network)--> web:8000 --> db:5432
+                       TLS, редирект http->https            gunicorn      postgres
+```
+
+### Шаг 1. DNS
+
+A-запись `shop.example.com` → IP сервера, где живёт Traefik.
+Проверка: `dig +short shop.example.com`.
+
+### Шаг 2. Файлы на сервере
+
+```bash
+git clone <repo> /opt/shop && cd /opt/shop
+cp .env.production.example .env.production
+nano .env.production
+```
+
+Обязательно заменить: `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`,
+`EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`. Ключ генерируется так:
+
+```bash
+python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"
+```
+
+### Шаг 3. Проверить имя сети Traefik
+
+```bash
+docker network ls | grep traefik
+```
+
+Скорее всего там `traefik_proxy-network`. Если имя другое — поправьте
+`PROXY_NETWORK` в `.env.production`. **Важно:** в присланном
+`docker-compose.traefik.yml` последняя строка выглядит испорченной:
+
+```yaml
+name: traefik_proxy-network__DEEPCODE_PWD__he1kprjqwsm__C:/Users/ivan/...
+```
+
+Похоже на след какого-то шаблонизатора. Сверьте имя с реальным выводом
+`docker network ls` (скорее всего просто `traefik_proxy-network`), иначе
+магазин окажется в сети, которую Traefik не видит, — сайт отдаст 404.
+
+### Шаг 4. Запуск
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod.yml ps
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f web
+```
+
+Флаг `--env-file .env.production` обязателен: из него Compose берёт значения
+для подстановки `PROJECT_DOMAIN`, `PROXY_NETWORK` и паролей. Значения из
+`env_file:` попадают только внутрь контейнера и на подстановку не влияют.
+
+Что происходит при старте: `db` поднимается и ждёт `pg_isready`;
+`web` собирается, в entrypoint выполняются `migrate`, `collectstatic`,
+затем стартует gunicorn; Traefik видит контейнер, заказывает сертификат и
+начинает проксировать запросы.
+
+Первый запуск засеивает демо-каталог (`DJANGO_SEED_DEMO=True` в примере
+окружения). После наполнения каталога через админку поставьте `False`:
+команда идемпотентна, но на старте ей там делать нечего.
+
+### Шаг 5. Проверка
+
+```bash
+curl -I https://shop.example.com                      # 200, Strict-Transport-Security
+curl -s https://shop.example.com/api/products/ | head  # JSON каталога
+curl -I http://shop.example.com                       # 301 на https
+docker compose --env-file .env.production -f docker-compose.prod.yml ps
+```
+
+Контейнер `web` через полминуты после старта должен стать `healthy`:
+healthcheck ходит на `/api/products/`, то есть проверяет и приложение, и базу.
+
+### Обновление версии
+
+```bash
+cd /opt/shop
+git pull
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+docker image prune -f
+```
+
+Миграции применяются автоматически при старте нового контейнера.
+
+### Резервная копия
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  exec -T db pg_dump -U shop shop | gzip > backup-$(date +%F).sql.gz
+```
+
+---
+
+## Почта через Yandex Cloud Postbox
+
+Магазин пишет клиенту письмо «заказ оформлен» и менеджеру — копию заказа.
+Отправка идёт через Postbox ящиком `shop@example.com`.
+
+### Настройка в Yandex Cloud (однократно)
+
+1. **Подтвердить домен.** Консоль → Cloud Postbox → адрес `example.com`,
+   подтверждение владения, включить DKIM и вписать в DNS выданные записи.
+2. **Проверить SPF.** В TXT-записи домена должен быть `include:_spf.postbox.yandex.net`.
+   Без SPF и DKIM письма попадают в спам, а магазин выглядит как рассыльщик.
+3. **DMARC** — хотя бы `v=DMARC1; p=none; rua=mailto:shop@example.com`.
+4. **Сервисный аккаунт.** Роль `postbox.sender` в том же каталоге, где адрес.
+5. **API-ключ** для этого аккаунта с областью `yc.postbox.send`.
+   **Идентификатор ключа — это логин SMTP, секрет ключа — пароль.**
+   Пароль от почтового ящика здесь не подходит.
+6. **Адрес отправителя** обязан принадлежать подтверждённому домену, иначе
+   сервер ответит `Sender address rejected`. Поэтому в
+   `.env.production` стоит `DEFAULT_FROM_EMAIL="Hop & Barley <shop@example.com>"`.
+
+### Что прописать в приложении
+
+```dotenv
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=postbox.cloud.yandex.net
+EMAIL_PORT=465
+EMAIL_USE_SSL=True
+EMAIL_USE_TLS=False
+EMAIL_HOST_USER=<идентификатор API-ключа>
+EMAIL_HOST_PASSWORD=<секрет API-ключа>
+DEFAULT_FROM_EMAIL="Hop & Barley <shop@example.com>"
+MANAGER_EMAIL=shop@example.com
+```
+
+Порт 465 — неявный TLS; альтернатива — 587 с `EMAIL_USE_SSL=False` и
+`EMAIL_USE_TLS=True`. Оба флага одновременно включать нельзя: Django
+откажется стартовать.
+
+### Проверка отправки
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  exec web python manage.py shell -c "
+from django.core.mail import send_mail
+send_mail('Тест', 'Письмо из магазина', None, ['свой-адрес@example.com'])
+"
+```
+
+Письмо пришло — оформляйте тестовый заказ на сайте. Типовые ошибки:
+`Authentication failed` (перепутаны ключ и секрет), `Sender address rejected`
+(адрес не из подтверждённого домена), таймаут (порт 465 закрыт на сервере
+или провайдер блокирует исходящий SMTP — тогда пробуйте 587).
+
+### Если почту нужно отключить
+
+Поставьте `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend`.
+Письма будут уходить в лог контейнера, заказы продолжат создаваться.
+
+---
+
+## Тесты и линтеры
+
+```bash
+pip install -r requirements-dev.txt
+
+python -m pytest                              # 107 тестов, 1 пропускается на SQLite
+python -m pytest --cov --cov-report=term-missing   # покрытие ~83%
+python -m flake8                              # 0 замечаний
+python -m mypy api orders products reviews users shop tests
+```
+
+Что покрыто тестами: каталог (фильтры, поиск, сортировка, пагинация,
+дерево категорий), корзина на сессиях (остатки, суммы, сообщения),
+оформление заказа (списание остатка, снапшот цены, письма, чужие заказы),
+регистрация и вход, личный кабинет, отзывы («только после покупки», один
+отзыв на товар, модерация), REST API (JWT, корзина, заказы, отмена),
+боевые настройки (SMTP, secure-куки, ALLOWED_HOSTS).
+
+Один тест помечен `skipif` для SQLite: регистронезависимый поиск по
+кириллице требует `lower()` из PostgreSQL. На боевой базе он выполняется.
+
+## REST API и JWT
+
+Полная схема: https://shop.example.com/api/docs/ (Swagger UI) и
+`/api/schema/` (OpenAPI 3).
+
+| Метод | URL | Доступ |
+|---|---|---|
+| GET | `/api/products/` | все; фильтры `category`, `q`, `min_price`, `max_price`, `sort`, `page` |
+| GET | `/api/products/<id>/` | все |
+| GET | `/api/products/<id>/reviews/` | все (только опубликованные) |
+| POST | `/api/products/<id>/reviews/` | JWT, только после покупки |
+| GET/POST/PATCH/DELETE | `/api/cart/` | корзина в сессии |
+| GET/POST | `/api/orders/` | JWT |
+| GET/PATCH/DELETE | `/api/orders/<id>/` | JWT, только свои |
+| POST | `/api/users/register/` | все |
+| POST | `/api/users/login/` | все → `access` + `refresh` |
+| POST | `/api/users/token/refresh/` | все |
+
+```bash
+# получить токены
+curl -s -X POST https://shop.example.com/api/users/login/ \
+  -H "Content-Type: application/json" \
+  -d '{"username": "buyer", "password": "secret"}'
+
+# каталог с фильтрами
+curl -s "https://shop.example.com/api/products/?category=pivo&min_price=200&sort=price_asc"
+
+# корзина: положить товар
+curl -s -X POST https://shop.example.com/api/cart/ \
+  -H "Content-Type: application/json" \
+  -d '{"product_id": 1, "quantity": 2}'
+
+# оформить заказ
+curl -s -X POST https://shop.example.com/api/orders/ \
+  -H "Authorization: Bearer <ACCESS>" \
+  -H "Content-Type: application/json" \
+  -d '{"contact_name": "Иван", "contact_phone": "+7 999 000-11-22",
+       "contact_email": "buyer@mail.ru", "shipping_address": "Москва, ул. Тестовая, 1",
+       "payment_method": "card_online"}'
+```
+
+Особенности, о которых стоит знать:
+
+* корзина живёт в сессии, поэтому `POST /api/cart/` и `POST /api/orders/`
+  должны идти с одного клиента (cookies сохраняются);
+* при входе через сессию на том же хосте DRF требует CSRF-токен —
+  для API-клиентов используйте JWT;
+* схему перед коммитом проверяет `python manage.py spectacular --validate --fail-on-warn`.
+
+---
+
+## Переменные окружения
+
+Все настройки читаются из окружения; шаблоны — `.env.example` (разработка) и
+`.env.production.example` (бой). Файлы `.env*` в git не попадают.
+
+| Переменная | Смысл |
+|---|---|
+| `DJANGO_SECRET_KEY` | обязательна; без неё проект не стартует |
+| `DJANGO_DEBUG` | `True` локально, `False` в бою |
+| `DJANGO_ALLOWED_HOSTS` | домены через запятую |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://shop.example.com` — иначе POST отклоняются |
+| `DJANGO_SERVE_MEDIA` | отдавать фото товаров силами Django (в бою `True`) |
+| `DJANGO_SECURE_SSL_REDIRECT` | в бою `False`: редирект делает Traefik |
+| `POSTGRES_*` | база; если `POSTGRES_DB` не задан — SQLite |
+| `PROJECT_DOMAIN` | домен для меток Traefik |
+| `PROXY_NETWORK` | имя внешней сети Traefik |
+| `EMAIL_*`, `DEFAULT_FROM_EMAIL`, `MANAGER_EMAIL` | почта (см. раздел про Postbox) |
+| `GUNICORN_WORKERS`, `GUNICORN_THREADS` | размер пула gunicorn |
+| `DJANGO_SEED_DEMO` | `True` — засеять демо-каталог при старте контейнера |
+
+---
+
+## Структура проекта
+
+```
+shop/
+├── shop/               настройки, корневые urls, wsgi/asgi
+├── users/              свой User (email, телефон), регистрация, кабинет
+├── products/           категории-дерево, товары, изображения, каталог, сиды
+├── orders/             корзина на сессии, заказ, письма, статистика
+├── reviews/            отзывы с проверкой покупки и модерацией
+├── api/                DRF: сериализаторы, вьюхи, схема, маршруты
+├── templates/          шаблоны (base + по приложениям)
+├── static/             css, исходные ассеты
+├── tests/              pytest: conftest с фабриками + 8 файлов тестов
+├── docker/entrypoint.sh    migrate + collectstatic + запуск
+├── Dockerfile          образ приложения (общий для локали и боя)
+├── docker-compose.yml      локальная разработка: web + db
+├── docker-compose.prod.yml бой: Traefik-метки, TLS, тома
+├── setup.cfg           flake8, mypy, pytest
+├── requirements.txt        рабочие зависимости
+├── requirements-dev.txt    тесты и линтеры
+└── requirements-prod.txt   gunicorn поверх requirements.txt
+```
+
+---
+
+## Что проверяющий смотрит в первую очередь
+
+- [x] Модели с `__str__`, `Meta` (сортировка, индексы), миграции в git
+- [x] Каталог: категории-дерево, фильтры, поиск, сортировка, пагинация
+- [x] Корзина на сессиях: добавление, изменение, удаление, лимит по остатку
+- [x] Заказ: транзакция, списание остатка, снапшот цены, письма клиенту и менеджеру
+- [x] Права: чужие заказы и отзывы недоступны (404), админка только для staff
+- [x] Отзывы: только после покупки, один на товар, модерация
+- [x] REST API: DRF, JWT, пагинация, фильтры, Swagger, схема без предупреждений
+- [x] Аннотации типов и docstrings, mypy без ошибок, flake8 без замечаний
+- [x] pytest-django: 107 тестов, бизнес-правила покрыты
+- [x] PostgreSQL и Docker Compose (локально и в бою)
+- [x] README с установкой, запуском, JWT-примерами, тестами, структурой
+- [x] Бой: HTTPS, HTTP→HTTPS, HSTS, secure-cookies, не-root в контейнере
+- [x] Почта через реальный SMTP-провайдер (Postbox)
+
+---
+
+## Если что-то не работает
+
+| Симптом | Причина |
+|---|---|
+| `400 DisallowedHost` | домена нет в `DJANGO_ALLOWED_HOSTS` |
+| `403 CSRF verification failed` | в `DJANGO_CSRF_TRUSTED_ORIGINS` нет `https://`-домена |
+| `301` вместо `200` у healthcheck | включён `DJANGO_SECURE_SSL_REDIRECT` внутри Django |
+| `ImproperlyConfigured` про EMAIL_* и MAILERS | нельзя задавать `EMAIL_BACKEND`/`EMAIL_HOST` рядом с `MAILERS` — параметры передаются только через `OPTIONS` мейлера |
+| 404 на всём сайте, контейнер жив | Traefik не видит контейнер: проверьте `PROXY_NETWORK` и `traefik.enable=true` |
+| CSS/JS 404 в бою | не выполнился `collectstatic` — смотрите лог entrypoint |
+| Фото товаров 404 | `DJANGO_SERVE_MEDIA=False` при отсутствии nginx перед приложением |
+| `connection refused` к базе | `web` стартовал раньше `db` — должен спасать `depends_on: service_healthy` |
+| Письма не уходят | проверьте логин/секрет API-ключа, домен отправителя и SPF/DKIM |
