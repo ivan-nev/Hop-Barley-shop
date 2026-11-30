@@ -46,6 +46,32 @@ ALLOWED_HOSTS = env_list(
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
+# Traefik стоит перед Django и терминирует TLS: до приложения запрос доходит
+# по http, но с заголовком ``X-Forwarded-Proto: https``. Без этой строки
+# Django считает запрос небезопасным и ломает secure-cookies, CSRF и
+# редиректы (получается бесконечная петля на https).
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# За прокси реальный IP клиента — в X-Forwarded-For, иначе в логах и в
+# ограничении частоты запросов (throttle) все клиенты выглядят как один.
+USE_X_FORWARDED_HOST = env_bool("DJANGO_USE_X_FORWARDED_HOST", default=not DEBUG)
+
+if not DEBUG:
+    # Значения для боевого режима. Осторожно с SSL_REDIRECT: у нас редирект
+    # делает Traefik, поэтому по умолчанию он выключен — иначе healthcheck
+    # контейнера получает 301 вместо 200.
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", default=False)
+    SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", default=True)
+    CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", default=True)
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    # Preload — необратимое решение (домен попадает в список браузеров),
+    # поэтому только осознанно и вручную.
+    SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", default=False)
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
+
 
 # --- Приложения -------------------------------------------------------------
 
@@ -76,6 +102,12 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+if not DEBUG:
+    # Отдача собранной статики прямо из контейнера: без nginx перед
+    # приложением иначе CSS/JS в бою просто не найдутся. В разработке этот
+    # слой не нужен — статику отдаёт runserver и сам следит за изменениями.
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "shop.urls"
 
@@ -110,6 +142,13 @@ if os.getenv("POSTGRES_DB"):
             "HOST": os.getenv("POSTGRES_HOST", "localhost"),
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "60")),
+            # Соединение живёт между запросами и могло отвалиться на стороне
+            # базы (рестарт контейнера, таймаут). Перед выдачей из пула Django
+            # его проверит и при необходимости переподключится.
+            "CONN_HEALTH_CHECKS": True,
+            # Тесты создают отдельную базу shop_test; держим настройку явной,
+            # чтобы её нельзя было случайно унаследовать от окружения.
+            "TEST": {"NAME": os.getenv("POSTGRES_TEST_DB", "shop_test")},
         }
     }
 else:
@@ -227,16 +266,59 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# В бою статику отдаёт WhiteNoise из STATIC_ROOT (см. MIDDLEWARE). Хранилище
+# без хешей в именах: наш CSS ссылается на картинки и шрифты по обычным путям,
+# а версионированные имена потребовали бы переписывать эти ссылки.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
+
+# Загруженные пользователями файлы (фото товаров, аватары) лежат в MEDIA_ROOT.
+# Отдавать их силами Django в бою — компромисс: для магазина на несколько
+# тысяч картинок это медленно, зато не нужен отдельный nginx. Когда проект
+# вырастет, MEDIA переезжает в S3-совместимое хранилище или в nginx.
+SERVE_MEDIA = env_bool("DJANGO_SERVE_MEDIA", default=DEBUG)
+
 
 # --- Email ------------------------------------------------------------------
 
 # Django 6.1: настройка EMAIL_BACKEND устарела, используется MAILERS.
-MAILERS = {
+# Формат: {"алиас": {"BACKEND": ..., "OPTIONS": {...}}} — параметры сервера
+# передаются в BACKEND как есть, а не через глобальные EMAIL_HOST/EMAIL_PORT.
+# Имена с подчёркиванием — не настройки Django, а локальные переменные.
+# Django считает настройкой любой модульный UPPER_CASE и запрещает держать
+# старые EMAIL_BACKEND/EMAIL_HOST рядом с MAILERS (ImproperlyConfigured).
+_email_backend = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend",
+)
+_email_host = os.getenv("EMAIL_HOST", "")
+
+# В локальной разработке хост не задан — письма печатаются в консоль.
+# В бою используется SMTP (Yandex Cloud Postbox), для него нужны параметры.
+MAILER_OPTIONS: dict[str, object] = {}
+if _email_host:
+    MAILER_OPTIONS = {
+        "host": _email_host,
+        "port": int(os.getenv("EMAIL_PORT", "465")),
+        # Postbox использует в качестве логина идентификатор API-ключа,
+        # а в качестве пароля — его секрет (не пароль от почтового ящика).
+        "username": os.getenv("EMAIL_HOST_USER", ""),
+        "password": os.getenv("EMAIL_HOST_PASSWORD", ""),
+        # 465 — неявный TLS (соединение шифруется сразу), 587 — STARTTLS.
+        # Ровно один из двух флагов должен быть True.
+        "use_ssl": env_bool("EMAIL_USE_SSL", default=True),
+        "use_tls": env_bool("EMAIL_USE_TLS", default=False),
+        "timeout": int(os.getenv("EMAIL_TIMEOUT", "10")),
+    }
+
+MAILERS: dict[str, dict[str, object]] = {
     "default": {
-        "BACKEND": os.getenv(
-            "EMAIL_BACKEND",
-            "django.core.mail.backends.console.EmailBackend",
-        ),
+        "BACKEND": _email_backend,
+        "OPTIONS": MAILER_OPTIONS,
     },
 }
 

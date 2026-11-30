@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  traefik:
+    #image: traefik:v2.9
+    image: traefik:latest
+    container_name: traefik
+    command:
+      - --api.dashboard=true
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.email=i_nevakshenov@mail.ru
+      - --certificatesresolvers.le.acme.storage=/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      - --api.insecure=false
+      # Добавляем провайдер для middleware
+      - --providers.file.directory=/etc/traefik
+      - --providers.file.watch=true
+      # Логирование путей
+      #- --accesslog=true
+      # старый синтаксис команд
+      #- --core.defaultRuleSyntax=v2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/acme.json:/acme.json
+      - ./traefik-users.txt:/etc/traefik/traefik-users.txt # Файл с хешами паролей -> htpasswd -nb admin пароль
+      - ./dynamic.yml:/etc/traefik/dynamic.yml  # Файл с middleware
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dashboard.rule=Host(`traefik.example.com`)"
+      - "traefik.http.routers.dashboard.service=api@internal"
+      - "traefik.http.routers.dashboard.entrypoints=websecure"
+      - "traefik.http.routers.dashboard.tls.certresolver=le"
+      - "traefik.http.routers.dashboard.middlewares=auth"
+      - "traefik.http.middlewares.auth.basicauth.usersfile=/etc/traefik/traefik-users.txt"
+    networks:
+      - proxy-network
+    restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200k"
+        max-file: "10"
+
+networks:
+  proxy-network:
+    driver: bridge
+    name: traefik_proxy-network

@@ -1,0 +1,19 @@
+# Концы строк для файлов, которые читает Linux.
+#
+# Разработка идёт на Windows, где git (core.autocrlf=true) отдаёт файлы с CRLF.
+# Для shell-скрипта это смертельно: контейнер падает с
+# «bad interpreter: /bin/sh^M», а Dockerfile ломается на переносе строки
+# через обратный слэш. Поэтому для них жёстко фиксируем LF.
+#
+# Остальные файлы пока не трогаем: полная нормализация репозитория
+# (`git add --renormalize .`) — отдельное осознанное изменение, иначе
+# история засоряется правкой одних только концов строк.
+#
+# Посмотреть, что git собирается сделать с файлом:  git check-attr -a <file>
+
+*.sh                text eol=lf
+Dockerfile          text eol=lf
+docker/*            text eol=lf
+docker-compose.yml      text eol=lf
+docker-compose.prod.yml text eol=lf
+docker-compose.traefik.yml text eol=lf

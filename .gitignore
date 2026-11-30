@@ -1,5 +1,10 @@
 # --- Переменные окружения ---
+# Любой .env и его варианты (.env.production, .env.staging) — только примеры
+# попадают в git.
 /.env
+/.env.*
+!.env.example
+!.env.production.example
 .env.local
 .env.*.local
 
