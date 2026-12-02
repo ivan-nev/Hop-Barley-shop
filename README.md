@@ -1,5 +1,7 @@
 # Hop & Barley — интернет-магазин крафтового пива
 
+[![CI](https://github.com/ivan-nev/Hop-Barley-shop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ivan-nev/Hop-Barley-shop/actions/workflows/ci.yml)
+
 Учебный проект: Django-магазин с каталогом, корзиной на сессиях, оформлением
 заказа с письмами, отзывами, админкой с аналитикой и REST API на DRF.
 
