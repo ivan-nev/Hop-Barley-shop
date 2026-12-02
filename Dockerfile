@@ -15,6 +15,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Шрифт с кириллицей. Без него Pillow при генерации демо-картинок
+# откатывается на встроенный шрифт, в котором русских букв нет, и подписи
+# на витрине превращаются в перечёркнутые квадраты. В slim-образе шрифтов
+# нет вообще, поэтому ставим явно.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 # Сначала только зависимости: этот слой кэшируется и не пересобирается,
 # когда меняется код. Так повторная сборка занимает секунды, а не минуты.
 COPY requirements.txt requirements-prod.txt ./
@@ -25,8 +33,11 @@ COPY . .
 # Приложение не должно работать от root: если его взломают через дыру в коде,
 # ущерб ограничен правами обычного пользователя.
 # Каталоги под загрузки и собранную статику создаём заранее и отдаём app.
+# chmod +x — страховка: если при клонировании потерялся бит исполнения,
+# контейнер всё равно запустится, а не упадёт с «permission denied».
 RUN useradd --create-home --uid 1000 app \
     && mkdir -p /app/media /app/staticfiles \
+    && chmod +x /app/docker/entrypoint.sh \
     && chown -R app:app /app
 USER app
 
