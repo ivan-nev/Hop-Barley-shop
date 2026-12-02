@@ -222,3 +222,41 @@ def test_products_page_available_at_both_urls(
     """По ТЗ каталог живёт и на ``/``, и на ``/products/``."""
     assert client.get("/").status_code == 200
     assert client.get("/products/").status_code == 200
+
+
+def test_seed_force_does_not_duplicate_gallery_rows(
+    tmp_path: Any,
+    settings: Any,
+    make_category: Callable[..., Any],
+) -> None:
+    """Повторная перерисовка картинок (--force) заменяет фото, а не копирует.
+
+    Раньше --force добавлял ещё один комплект снимков галереи: файлы ложились
+    рядом со старыми с суффиксом, и у товара оказывалось вдвое больше фото.
+    Тест дёргает внутренний метод намеренно: гонять весь каталог (десятки
+    картинок) ради этой проверки слишком долго.
+    """
+    from products.management.commands.seed_catalog import CATALOG, Command
+
+    settings.MEDIA_ROOT = tmp_path
+    data = CATALOG[0]["children"][0]["products"][0]
+    product = Product.objects.create(
+        name=data["name"],
+        category=make_category("Проверка"),
+        price=data["price"],
+        stock=1,
+        description="Временный товар для теста.",
+    )
+    command = Command()
+
+    command._attach_images(product, data, replace=True)
+    first_pass = product.images.count()
+
+    command._attach_images(product, data, replace=True)
+
+    assert first_pass > 0
+    assert product.images.count() == first_pass
+    for image in product.images.all():
+        name = image.image.name
+        assert name is not None
+        assert image.image.storage.exists(name)

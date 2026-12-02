@@ -371,7 +371,9 @@ class Command(BaseCommand):
                         product, created = self._create_product(child, data)
                         product_count += int(created)
                         if with_images and (created or force):
-                            image_count += self._attach_images(product, data)
+                            image_count += self._attach_images(
+                                product, data, replace=force
+                            )
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -397,10 +399,25 @@ class Command(BaseCommand):
             self.stdout.write(f"  + {category} / {product.name}")
         return product, created
 
-    def _attach_images(self, product: Product, data: dict[str, Any]) -> int:
-        """Рисует главное фото и кадры галереи. Возвращает число файлов."""
+    def _attach_images(
+        self, product: Product, data: dict[str, Any], *, replace: bool = False
+    ) -> int:
+        """Рисует главное фото и кадры галереи. Возвращает число файлов.
+
+        :param replace: перерисовать существующие фото (запуск с --force).
+            Старые файлы и строки галереи удаляются: иначе Pillow сохранит
+            новый файл рядом со старым, и у товара окажется два комплекта
+            снимков, а место на диске будет занято дважды.
+        """
         shape = data.get("shape", "bottle")
         created = 0
+
+        if replace:
+            for existing in product.images.all():
+                existing.image.delete(save=False)
+                existing.delete()
+            if product.image:
+                product.image.delete(save=False)
 
         raw = render_product_image(
             title=data["name"],

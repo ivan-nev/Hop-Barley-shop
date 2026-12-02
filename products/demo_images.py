@@ -11,37 +11,59 @@
 from __future__ import annotations
 
 import io
+import logging
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
+
+logger = logging.getLogger(__name__)
 
 SIZE = 800
 BRAND = "H O P  &  B A R L E Y"
 
 # Шрифты ищем в стандартных местах: Windows, Linux, macOS.
-# Arial Bold поддерживает кириллицу, поэтому подписи на русском читаемы.
+# Arial и DejaVu поддерживают кириллицу, поэтому подписи на русском читаемы.
+# В slim-образе Debian шрифт ставит Dockerfile: без него Pillow берёт
+# встроенный шрифт без кириллицы, и подписи превращаются в квадраты.
 FONT_BOLD_CANDIDATES = (
     Path("C:/Windows/Fonts/arialbd.ttf"),
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    Path("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"),
     Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
 )
 FONT_REGULAR_CANDIDATES = (
     Path("C:/Windows/Fonts/arial.ttf"),
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
     Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
 )
+
+_fallback_reported = False
 
 
 def load_font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     """Подбирает первый доступный шрифт нужного размера.
 
     Если ни один файл не найден, возвращается встроенный шрифт Pillow:
-    картинка не сломается, просто текст будет мельче.
+    картинка не сломается, но кириллицы в нём нет. Молчать об этом нельзя —
+    такая тишина уже один раз превратила витрину в набор квадратов,
+    поэтому при первом откате пишем предупреждение в лог.
     """
+    global _fallback_reported
+
     candidates = FONT_BOLD_CANDIDATES if bold else FONT_REGULAR_CANDIDATES
     for path in candidates:
         if path.exists():
             return ImageFont.truetype(str(path), size=size)
+
+    if not _fallback_reported:
+        _fallback_reported = True
+        logger.warning(
+            "TTF-шрифт с кириллицей не найден, подписи на картинках будут "
+            "нечитаемыми. Искали: %s. Поставьте fonts-dejavu-core: это "
+            "делает Dockerfile.",
+            ", ".join(str(path) for path in candidates),
+        )
     return ImageFont.load_default(size=size)
 
 
