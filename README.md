@@ -72,7 +72,7 @@ source .venv/Scripts/activate        # Windows (Git Bash)
 pip install -r requirements.txt
 
 python manage.py migrate
-python manage.py seed_catalog        # демо-каталог: 11 категорий, 18 товаров
+python manage.py seed_catalog        # демо-каталог: 10 категорий, 16 товаров
 python manage.py createsuperuser
 python manage.py runserver
 ```
@@ -417,12 +417,53 @@ python -m mypy api orders products reviews users shop tests
 Один тест помечен `skipif` для SQLite: регистронезависимый поиск по
 кириллице требует `lower()` из PostgreSQL. На рабочей базе он
 выполняется, поэтому на PostgreSQL проходят все 109 тестов, а на
-SQLite будет «107 passed, 1 skipped».
+SQLite будет «108 passed, 1 skipped».
 
 ## REST API и JWT
 
-Полная схема: https://shop.example.com/api/docs/ (Swagger UI) и
-`/api/schema/` (OpenAPI 3).
+### Документация
+
+| Что | Локально | На сервере |
+|---|---|---|
+| Swagger UI (интерактивно) | http://127.0.0.1:8000/api/docs/ | https://shop.example.com/api/docs/ |
+| Схема OpenAPI 3 (YAML) | http://127.0.0.1:8000/api/schema/ | https://shop.example.com/api/schema/ |
+| Админка | http://127.0.0.1:8000/admin/ | https://shop.example.com/admin/ |
+
+Swagger — это страница, где видны все эндпоинты, их параметры и модели
+данных, и где каждый запрос можно отправить прямо из браузера кнопкой
+«Try it out». Код ошибки и тело ответа появятся там же.
+
+Сам UI грузится с CDN (jsDelivr), поэтому нужен доступ в интернет —
+внутри закрытой сети страница откроется пустой. Схема при этом доступна
+всегда: `/api/schema/` генерирует наш сервер.
+
+**Как отправить запрос с авторизацией.** Сначала получите токен:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/users/login/ \
+  -H "Content-Type: application/json" \
+  -d '{"username": "<логин>", "password": "<пароль>"}'
+```
+
+Логин и пароль — те же, что для админки (`createsuperuser`).
+Из ответа скопируйте `access`, нажмите в Swagger кнопку **Authorize**,
+вставьте токен в поле `Bearer` (без слова `bearer` — его добавит сам
+Swagger) и подтвердите. Дальше защищённые эндпоинты работают без ручных
+заголовков.
+
+**Схема в Postman/Insomnia:** скачайте файл и импортируйте его как
+OpenAPI — коллекция запросов создастся сама:
+
+```bash
+curl -o openapi.yaml http://127.0.0.1:8000/api/schema/
+```
+
+**Проверка в другую сторону.** Схема генерируется из кода и сериализаторов,
+поэтому расхождение «в документации одно, в ответе другое» ловится тестом:
+
+```bash
+python manage.py spectacular --validate --fail-on-warn
+```
 
 | Метод | URL | Доступ |
 |---|---|---|
