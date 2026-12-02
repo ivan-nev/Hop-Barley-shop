@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from io import StringIO
 from typing import Any, Callable
 
 import pytest
@@ -9,7 +10,7 @@ from django.db import connection
 from django.test import Client
 from django.urls import reverse
 
-from products.models import Product
+from products.models import Category, Product
 
 pytestmark = pytest.mark.django_db
 
@@ -260,3 +261,29 @@ def test_seed_force_does_not_duplicate_gallery_rows(
         name = image.image.name
         assert name is not None
         assert image.image.storage.exists(name)
+
+
+def test_seed_catalog_is_idempotent(tmp_path: Any, settings: Any) -> None:
+    """Повторный запуск наполнения не плодит категории и товары.
+
+    Команда вызывается с ``--no-images``: картинки рисуются секундами,
+    а проверить нужно другое — что ``get_or_create`` действительно не
+    создаёт дубликаты при каждом деплое.
+    """
+    from django.core.management import call_command
+
+    from products.management.commands.seed_catalog import CATALOG
+
+    settings.MEDIA_ROOT = tmp_path
+    expected_products = sum(
+        len(group["products"]) for block in CATALOG for group in block["children"]
+    )
+
+    # stdout=StringIO(): вывод команды не должен засорять отчёт pytest.
+    quiet = StringIO()
+    call_command("seed_catalog", "--no-images", stdout=quiet)
+    first_pass = (Category.objects.count(), Product.objects.count())
+    call_command("seed_catalog", "--no-images", stdout=quiet)
+
+    assert (Category.objects.count(), Product.objects.count()) == first_pass
+    assert Product.objects.count() == expected_products

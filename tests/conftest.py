@@ -123,6 +123,31 @@ def logged_client(client: Client, user: Any) -> Client:
     return client
 
 
+@pytest.fixture
+def staff_user(make_user: Callable[..., Any]) -> Any:
+    """Сотрудник без прав на модели.
+
+    ``is_staff`` открывает дверь в админку, но списки моделей Django
+    дополнительно закрывает правами ``view_*``. Такой пользователь видит
+    дашборд статистики (там хватает ``staff_member_required``), но
+    в список заказов не попадёт — это удобно для проверки прав.
+    """
+    return make_user(username="manager", is_staff=True)
+
+
+@pytest.fixture
+def admin_user(make_user: Callable[..., Any]) -> Any:
+    """Администратор: сотрудник с полными правами на все модели."""
+    return make_user(username="root", is_staff=True, is_superuser=True)
+
+
+@pytest.fixture
+def admin_client(client: Client, admin_user: Any) -> Client:
+    """Клиент, вошедший в админку под администратором."""
+    client.force_login(admin_user)
+    return client
+
+
 # ---------------------------------------------------------------------------
 # Корзина
 # ---------------------------------------------------------------------------
