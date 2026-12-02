@@ -47,11 +47,23 @@ a {
 }
 
 .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     font-size: 20px;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--accent);
+}
+
+/* Значок в шапке — та же картинка, что в favicon. flex: none не даёт
+   ей сжаться, когда рядом длинное название. */
+.logo__mark {
+    display: block;
+    width: 28px;
+    height: 28px;
+    flex: none;
 }
 
 .nav {

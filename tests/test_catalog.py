@@ -287,3 +287,30 @@ def test_seed_catalog_is_idempotent(tmp_path: Any, settings: Any) -> None:
 
     assert (Category.objects.count(), Product.objects.count()) == first_pass
     assert Product.objects.count() == expected_products
+
+
+# ---------------------------------------------------------------------------
+# Шапка и иконка сайта
+# ---------------------------------------------------------------------------
+def test_favicon_request_redirects_to_a_real_file(client: Client) -> None:
+    """`/favicon.ico` не отдаёт 404: браузер просит его мимо разметки."""
+    from django.templatetags.static import static
+
+    response = client.get("/favicon.ico")
+
+    assert response.status_code == 301
+    assert response["Location"] == static("img/favicon.ico")
+
+
+def test_catalog_page_declares_icons_and_logo_mark(client: Client) -> None:
+    """В шапке страницы есть иконки всех трёх форматов и значок логотипа."""
+    html = client.get(reverse("products:product-list")).content.decode()
+
+    assert "img/favicon.svg" in html
+    assert "img/favicon-32.png" in html
+    assert "img/apple-touch-icon.png" in html
+    assert 'class="logo__mark"' in html
+    # Шаблонные комментарии не должны утекать в HTML: {# #} в Django
+    # работает только в одну строку, и многострочный молча печатается.
+    assert "{#" not in html
+    assert "{%" not in html

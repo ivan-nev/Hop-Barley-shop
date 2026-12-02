@@ -403,7 +403,7 @@ send_mail('Тест', 'Письмо из магазина', None, ['свой-а�
 ```bash
 pip install -r requirements-dev.txt   # ставит и Django, и инструменты
 
-python -m pytest                                   # 129 тестов
+python -m pytest                                   # 131 тест
 python -m pytest --cov --cov-report=term-missing    # покрытие 94 %
 python -m flake8                                    # 0 замечаний
 python -m mypy .
@@ -426,8 +426,8 @@ secure-куки, ALLOWED_HOSTS).
 
 Один тест помечен `skipif` для SQLite: регистронезависимый поиск по
 кириллице требует `lower()` из PostgreSQL. На рабочей базе он
-выполняется, поэтому на PostgreSQL проходят все 129 тестов, а на
-SQLite будет «128 passed, 1 skipped».
+выполняется, поэтому на PostgreSQL проходят все 131 тест, а на
+SQLite будет «130 passed, 1 skipped».
 
 ### CI на GitHub Actions
 
@@ -565,7 +565,7 @@ shop/
 ├── reviews/            отзывы с проверкой покупки и модерацией
 ├── api/                DRF: сериализаторы, вьюхи, схема, маршруты
 ├── templates/          шаблоны (base + по приложениям)
-├── static/             css, исходные ассеты
+├── static/             css и img (иконки сайта: svg, png, ico)
 ├── tests/              pytest: conftest с фабриками + 9 файлов тестов
 ├── docker/entrypoint.sh    migrate + collectstatic + запуск
 ├── Dockerfile          образ приложения (общий для локали и боя)
@@ -593,7 +593,7 @@ shop/
 - [x] Админка: фильтры, поиск, массовые действия, статистика (выручка, топ товаров, доли статусов)
 - [x] REST API: DRF, JWT, пагинация, фильтры, Swagger, схема без предупреждений
 - [x] Аннотации типов и docstrings, mypy без ошибок, flake8 без замечаний
-- [x] pytest-django: 129 тестов, покрытие 94 % при пороге 90 % в `setup.cfg`
+- [x] pytest-django: 131 тест, покрытие 94 % при пороге 90 % в `setup.cfg`
 - [x] CI на GitHub Actions: линтеры, схема API и тесты на PostgreSQL
 - [x] PostgreSQL как основная база (данные перенесены с SQLite)
 - [x] Docker Compose для локальной работы и для боя

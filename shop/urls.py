@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.contrib import admin
+from django.templatetags.static import static as static_url
 from django.urls import include, path, re_path
+from django.views.generic import RedirectView
 from django.views.static import serve
 
 from orders.statistics import statistics_view
@@ -16,6 +18,13 @@ urlpatterns = [
     # маршрут после `path("admin/", admin.site.urls)` уже не сработает.
     path("admin/statistics/", statistics_view, name="admin-statistics"),
     path("admin/", admin.site.urls),
+    # Часть клиентов и краулеров всё равно просит /favicon.ico, не читая
+    # разметку. Отдаём редирект на реальный файл, чтобы в логах и в
+    # отчёте Lighthouse не было 404.
+    path(
+        "favicon.ico",
+        RedirectView.as_view(url=static_url("img/favicon.ico"), permanent=True),
+    ),
     # Каталог по ТЗ доступен и на «/», и на «/products/».
     # Канонические адреса живут в namespace «products» (каталог на «/»,
     # товар на «/product/<slug>/»), а «/products/» отдаёт та же вьюха

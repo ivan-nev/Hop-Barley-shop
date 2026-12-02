@@ -4,12 +4,25 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Каталог — Hop &amp; Barley{% endblock %}</title>
+    {% comment %}
+        Порядок важен: браузер берёт первую иконку, формат которой умеет.
+        SVG — вектор, он остаётся чётким на любом экране; PNG нужен старым
+        браузерам, apple-touch-icon — для «Добавить на экран Домой».
+        Именно {% templatetag openblock %} comment {% templatetag closeblock %}
+        а не {# #}: короткий комментарий Django обязан быть одной строкой.
+    {% endcomment %}
+    <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{% static 'img/favicon-32.png' %}">
+    <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body>
 <header class="header">
     <div class="container header__inner">
-        <a class="logo" href="{% url 'products:product-list' %}">Hop&nbsp;&amp;&nbsp;Barley</a>
+        <a class="logo" href="{% url 'products:product-list' %}">
+            <img class="logo__mark" src="{% static 'img/favicon.svg' %}" alt="" width="28" height="28">
+            Hop&nbsp;&amp;&nbsp;Barley
+        </a>
         <nav class="nav">
             <a class="nav__link" href="{% url 'products:product-list' %}">Каталог</a>
             <a class="nav__link" href="{% url 'orders:cart-detail' %}">Корзина</a>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Hop &amp; Barley">
+    <!-- Кружка в цветах бренда: --accent #b45309, --bg #faf7f2.
+         Форма нарочно простая: в 16 px на вкладке браузера детали
+         превращаются в грязь, а силуэт кружки читается всегда. -->
+    <rect width="64" height="64" rx="14" fill="#faf7f2"/>
+
+    <!-- Ручка: дуга справа, рисуется до корпуса, чтобы спрятать стык. -->
+    <path d="M40 27h4a7 7 0 0 1 0 14h-4" fill="none" stroke="#b45309"
+          stroke-width="6" stroke-linecap="round"/>
+
+    <!-- Пена: три круга над краем; корпус закроет их нижнюю половину. -->
+    <g fill="#ffffff" stroke="#b45309" stroke-width="3">
+        <circle cx="22" cy="21" r="7"/>
+        <circle cx="32" cy="17" r="8"/>
+        <circle cx="42" cy="21" r="7"/>
+    </g>
+
+    <!-- Корпус кружки. -->
+    <rect x="14" y="22" width="28" height="30" rx="4" fill="#b45309"/>
+
+    <!-- Блик: одна тонкая полоса, намёк на стекло. -->
+    <rect x="19" y="28" width="4" height="18" rx="2" fill="#faf7f2" opacity="0.45"/>
+</svg>
