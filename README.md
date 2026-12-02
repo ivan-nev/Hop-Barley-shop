@@ -286,6 +286,18 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs -f web
 окружения). После наполнения каталога через админку поставьте `False`:
 команда идемпотентна, но на старте ей там делать нечего.
 
+Администратора на сервере создаём один раз вручную — пароль в `env`
+не хранится:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  exec web python manage.py createsuperuser
+```
+
+Если каталог уже наполнен, а картинки нужно перерисовать (например, после
+смены шрифта), помогает `seed_catalog --force`: команда заменяет фото,
+а не добавляет второй комплект.
+
 ### Шаг 5. Проверка
 
 ```bash
@@ -307,7 +319,13 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 docker image prune -f
 ```
 
-Миграции применяются автоматически при старте нового контейнера.
+`--build` здесь не для красоты: тег образа фиксированный (`shop-web:latest`),
+и `up -d` без пересборки молча запустит старый образ, будто ничего не
+изменилось. Миграции применяются автоматически при старте нового контейнера.
+
+Если проект попал на сервер копированием файлов, а не `git pull`, тот же
+`--build` чинит и потерянные права на `docker/entrypoint.sh` — в образе
+стоит `chmod +x`.
 
 ### Резервная копия
 
@@ -383,7 +401,7 @@ send_mail('Тест', 'Письмо из магазина', None, ['свой-а�
 ```bash
 pip install -r requirements-dev.txt
 
-python -m pytest                              # 108 тестов
+python -m pytest                              # 109 тестов
 python -m pytest --cov --cov-report=term-missing   # покрытие ~83%
 python -m flake8                              # 0 замечаний
 python -m mypy api orders products reviews users shop tests
@@ -398,7 +416,7 @@ python -m mypy api orders products reviews users shop tests
 
 Один тест помечен `skipif` для SQLite: регистронезависимый поиск по
 кириллице требует `lower()` из PostgreSQL. На рабочей базе он
-выполняется, поэтому на PostgreSQL проходят все 108 тестов, а на
+выполняется, поэтому на PostgreSQL проходят все 109 тестов, а на
 SQLite будет «107 passed, 1 skipped».
 
 ## REST API и JWT
@@ -513,7 +531,7 @@ shop/
 - [x] Отзывы: только после покупки, один на товар, модерация
 - [x] REST API: DRF, JWT, пагинация, фильтры, Swagger, схема без предупреждений
 - [x] Аннотации типов и docstrings, mypy без ошибок, flake8 без замечаний
-- [x] pytest-django: 108 тестов, бизнес-правила покрыты
+- [x] pytest-django: 109 тестов, бизнес-правила покрыты
 - [x] PostgreSQL как основная база (данные перенесены с SQLite)
 - [x] Docker Compose для локальной работы и для боя
 - [x] README с установкой, запуском, JWT-примерами, тестами, структурой
@@ -535,3 +553,5 @@ shop/
 | Фото товаров 404 | `DJANGO_SERVE_MEDIA=False` при отсутствии nginx перед приложением |
 | `connection refused` к базе | `web` стартовал раньше `db` — должен спасать `depends_on: service_healthy` |
 | Письма не уходят | проверьте логин/секрет API-ключа, домен отправителя и SPF/DKIM |
+| `exec: "/app/docker/entrypoint.sh": permission denied` | у файла потерялся бит исполнения при копировании на сервер; в образе стоит `chmod +x`, поэтому достаточно пересобрать: `up -d --build` |
+| Подписи на демо-картинках — квадраты | в образе нет шрифта с кириллицей; ставится `fonts-dejavu-core` в `Dockerfile`, после правки нужна пересборка и `manage.py seed_catalog --force` |
