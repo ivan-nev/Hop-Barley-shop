@@ -399,12 +399,12 @@ send_mail('Тест', 'Письмо из магазина', None, ['свой-а�
 ## Тесты и линтеры
 
 ```bash
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt   # ставит и Django, и инструменты
 
-python -m pytest                              # 109 тестов
-python -m pytest --cov --cov-report=term-missing   # покрытие ~83%
-python -m flake8                              # 0 замечаний
-python -m mypy api orders products reviews users shop tests
+python -m pytest                                   # 129 тестов
+python -m pytest --cov --cov-report=term-missing    # покрытие 94 %
+python -m flake8                                    # 0 замечаний
+python -m mypy .
 ```
 
 Что покрыто тестами: каталог (фильтры, поиск, сортировка, пагинация,
@@ -412,12 +412,27 @@ python -m mypy api orders products reviews users shop tests
 оформление заказа (списание остатка, снапшот цены, письма, чужие заказы),
 регистрация и вход, личный кабинет, отзывы («только после покупки», один
 отзыв на товар, модерация), REST API (JWT, корзина, заказы, отмена),
-боевые настройки (SMTP, secure-куки, ALLOWED_HOSTS).
+админка (выручка без отменённых заказов, топ товаров, доли статусов,
+массовые действия, отсутствие N+1 в списках), боевые настройки (SMTP,
+secure-куки, ALLOWED_HOSTS).
+
+Покрытие считается только по коду приложения (`api`, `orders`, `products`,
+`reviews`, `shop`, `users`): тесты и миграции из знаменателя убраны, иначе
+процент растёт от самих тестов. Порог `fail_under = 90` лежит в
+`setup.cfg`, поэтому `pytest --cov` завершится с ошибкой, если новый код
+придёт без тестов.
 
 Один тест помечен `skipif` для SQLite: регистронезависимый поиск по
 кириллице требует `lower()` из PostgreSQL. На рабочей базе он
-выполняется, поэтому на PostgreSQL проходят все 109 тестов, а на
-SQLite будет «108 passed, 1 skipped».
+выполняется, поэтому на PostgreSQL проходят все 129 тестов, а на
+SQLite будет «128 passed, 1 skipped».
+
+### CI на GitHub Actions
+
+`.github/workflows/ci.yml` запускает те же проверки на каждый пуш в
+`main`/`develop` и на pull request: flake8, mypy, валидацию схемы OpenAPI
+и `pytest --cov` на PostgreSQL 16 из сервиса. Если проверки зелёные —
+значит проект собирается и проходит тесты не только на машине автора.
 
 ## REST API и JWT
 
@@ -549,12 +564,13 @@ shop/
 ├── api/                DRF: сериализаторы, вьюхи, схема, маршруты
 ├── templates/          шаблоны (base + по приложениям)
 ├── static/             css, исходные ассеты
-├── tests/              pytest: conftest с фабриками + 8 файлов тестов
+├── tests/              pytest: conftest с фабриками + 9 файлов тестов
 ├── docker/entrypoint.sh    migrate + collectstatic + запуск
 ├── Dockerfile          образ приложения (общий для локали и боя)
 ├── docker-compose.yml      локальная разработка: web + db
 ├── docker-compose.prod.yml бой: Traefik-метки, TLS, тома
-├── setup.cfg           flake8, mypy, pytest
+├── .github/workflows/ci.yml  линтеры и тесты на каждый пуш
+├── setup.cfg           flake8, mypy, pytest, порог покрытия
 ├── requirements.txt        рабочие зависимости
 ├── requirements-dev.txt    тесты и линтеры
 └── requirements-prod.txt   gunicorn поверх requirements.txt
@@ -566,13 +582,17 @@ shop/
 
 - [x] Модели с `__str__`, `Meta` (сортировка, индексы), миграции в git
 - [x] Каталог: категории-дерево, фильтры, поиск, сортировка, пагинация
+- [x] Карточка товара: галерея, характеристики, отзывы, кнопка в корзину
 - [x] Корзина на сессиях: добавление, изменение, удаление, лимит по остатку
 - [x] Заказ: транзакция, списание остатка, снапшот цены, письма клиенту и менеджеру
+- [x] Личный кабинет: история заказов с фильтром по статусу, профиль, смена пароля
 - [x] Права: чужие заказы и отзывы недоступны (404), админка только для staff
 - [x] Отзывы: только после покупки, один на товар, модерация
+- [x] Админка: фильтры, поиск, массовые действия, статистика (выручка, топ товаров, доли статусов)
 - [x] REST API: DRF, JWT, пагинация, фильтры, Swagger, схема без предупреждений
 - [x] Аннотации типов и docstrings, mypy без ошибок, flake8 без замечаний
-- [x] pytest-django: 109 тестов, бизнес-правила покрыты
+- [x] pytest-django: 129 тестов, покрытие 94 % при пороге 90 % в `setup.cfg`
+- [x] CI на GitHub Actions: линтеры, схема API и тесты на PostgreSQL
 - [x] PostgreSQL как основная база (данные перенесены с SQLite)
 - [x] Docker Compose для локальной работы и для боя
 - [x] README с установкой, запуском, JWT-примерами, тестами, структурой
