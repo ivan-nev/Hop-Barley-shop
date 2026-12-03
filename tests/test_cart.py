@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from typing import Any, Callable
 
 import pytest
+from django.conf import settings
 from django.contrib.messages import get_messages
 from django.test import Client
 from django.urls import reverse
@@ -228,3 +230,82 @@ def test_empty_cart_page_is_ok(client: Client) -> None:
 
     assert response.status_code == 200
     assert list(response.context["cart_items"]) == []
+
+
+# ---------------------------------------------------------------------------
+# Счётчик в шапке
+# ---------------------------------------------------------------------------
+def header_counter(response: Any) -> str:
+    """Достаёт из HTML число, которое стоит в шапке рядом с «Корзиной»."""
+    match = re.search(
+        r'>Корзина\s*<span class="nav__badge[^"]*"[^>]*>(\d+)</span>',
+        response.content.decode(),
+    )
+    assert match is not None, "в шапке нет счётчика корзины"
+    return match.group(1)
+
+
+def test_header_counter_is_zero_without_a_cart(client: Client) -> None:
+    """Без корзины в шапке стоит ноль, и он приглушён."""
+    response = client.get(reverse("products:product-list"))
+
+    assert header_counter(response) == "0"
+    assert "nav__badge--empty" in response.content.decode()
+
+
+def test_header_counter_counts_units_not_positions(
+    product: Product,
+    make_product: Callable[..., Any],
+    client: Client,
+    add_to_cart: Callable[..., Any],
+) -> None:
+    """Счётчик — сумма количеств: 2 + 3 штуки это 5, а не две позиции."""
+    other = make_product(name="Стаут", price="199.00", slug="stout")
+
+    add_to_cart(product, quantity=2)
+    add_to_cart(other, quantity=3)
+
+    response = client.get(reverse("products:product-list"))
+
+    assert header_counter(response) == "5"
+    assert "nav__badge--empty" not in response.content.decode()
+
+
+def test_header_counter_drops_after_the_item_is_removed(
+    product: Product,
+    client: Client,
+    add_to_cart: Callable[..., Any],
+) -> None:
+    """После удаления позиции счётчик возвращается к нулю."""
+    add_to_cart(product, quantity=2)
+    client.post(reverse("orders:cart-remove", args=[product.slug]))
+
+    response = client.get(reverse("products:product-list"))
+
+    assert header_counter(response) == "0"
+
+
+def test_header_counter_is_on_every_page(
+    product: Product,
+    client: Client,
+    add_to_cart: Callable[..., Any],
+) -> None:
+    """Счётчик приходит из контекстного процессора, а не из одной вьюхи."""
+    add_to_cart(product, quantity=2)
+
+    pages = [
+        reverse("products:product-list"),
+        reverse("products:product-detail", args=[product.slug]),
+        reverse("orders:cart-detail"),
+        reverse("users:login"),
+    ]
+
+    for url in pages:
+        assert header_counter(client.get(url)) == "2", url
+
+
+def test_browsing_without_a_cart_does_not_create_a_session_key(client: Client) -> None:
+    """Просмотр страниц не пишет корзину в сессию: иначе она растёт у всех."""
+    client.get(reverse("products:product-list"))
+
+    assert settings.CART_SESSION_ID not in client.session

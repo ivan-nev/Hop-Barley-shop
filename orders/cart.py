@@ -230,3 +230,18 @@ class Cart:
         """``if cart:`` — «корзина не пуста».
         """
         return bool(self.cart)
+
+
+def cart_items_count(request: HttpRequest) -> int:
+    """Сколько всего штук товара в корзине: число для счётчика в шапке.
+
+    Считает то же, что ``len(Cart(request))``, но не создаёт корзину:
+    если в сессии ключа нет, возвращает ``0`` и ничего не записывает.
+    Разница важна, потому что контекстный процессор выполняется на каждой
+    странице — иначе любой заход анонимного посетителя порождал бы запись
+    сессии с пустой корзиной.
+    """
+    stored = request.session.get(settings.CART_SESSION_ID)
+    if not stored:
+        return 0
+    return sum(int(quantity) for quantity in stored.values())

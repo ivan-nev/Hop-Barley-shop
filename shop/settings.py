@@ -121,6 +121,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                # Счётчик товаров в шапке: доступен на каждой странице.
+                "orders.context_processors.cart",
             ],
         },
     },

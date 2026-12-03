@@ -71,6 +71,35 @@ a {
     gap: 20px;
 }
 
+/* Ссылка «Корзина» со счётчиком: flex, чтобы число стояло по центру
+   строки, а не съезжало вниз на 1–2 пикселя из-за line-height. */
+.nav__link--cart {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Счётчик товаров в корзине — «таблетка» в цвете акцента. */
+.nav__badge {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
+
+/* Пустая корзина: ноль есть, но он не перетягивает внимание на себя.
+   Тёмно-коричневый текст вместо --muted: на светлом фоне контраст 7:1,
+   а у приглушённого серого только 3.5:1 — для мелкого текста мало. */
+.nav__badge--empty {
+    background: var(--border);
+    color: #4a4038;
+}
+
 .nav__link--muted {
     color: var(--muted);
     cursor: default;
@@ -776,6 +805,18 @@ a {
 @media (max-width: 760px) {
     .checkout__grid {
         grid-template-columns: 1fr;
+    }
+
+    /* Счётчик добавил шапке ширины: на узком экране меню переносится
+       на вторую строку, а не вылезает за край. */
+    .header__inner {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .nav {
+        flex-wrap: wrap;
+        gap: 12px 16px;
     }
 }
 
