@@ -403,7 +403,7 @@ send_mail('Тест', 'Письмо из магазина', None, ['свой-а�
 ```bash
 pip install -r requirements-dev.txt   # ставит и Django, и инструменты
 
-python -m pytest                                   # 131 тест
+python -m pytest                                   # 133 теста
 python -m pytest --cov --cov-report=term-missing    # покрытие 94 %
 python -m flake8                                    # 0 замечаний
 python -m mypy .
@@ -426,8 +426,8 @@ secure-куки, ALLOWED_HOSTS).
 
 Один тест помечен `skipif` для SQLite: регистронезависимый поиск по
 кириллице требует `lower()` из PostgreSQL. На рабочей базе он
-выполняется, поэтому на PostgreSQL проходят все 131 тест, а на
-SQLite будет «130 passed, 1 skipped».
+выполняется, поэтому на PostgreSQL проходят все 133 теста, а на
+SQLite будет «132 passed, 1 skipped».
 
 ### CI на GitHub Actions
 
@@ -593,7 +593,7 @@ shop/
 - [x] Админка: фильтры, поиск, массовые действия, статистика (выручка, топ товаров, доли статусов)
 - [x] REST API: DRF, JWT, пагинация, фильтры, Swagger, схема без предупреждений
 - [x] Аннотации типов и docstrings, mypy без ошибок, flake8 без замечаний
-- [x] pytest-django: 131 тест, покрытие 94 % при пороге 90 % в `setup.cfg`
+- [x] pytest-django: 133 теста, покрытие 94 % при пороге 90 % в `setup.cfg`
 - [x] CI на GitHub Actions: линтеры, схема API и тесты на PostgreSQL
 - [x] PostgreSQL как основная база (данные перенесены с SQLite)
 - [x] Docker Compose для локальной работы и для боя
@@ -613,6 +613,7 @@ shop/
 | `ImproperlyConfigured` про EMAIL_* и MAILERS | нельзя задавать `EMAIL_BACKEND`/`EMAIL_HOST` рядом с `MAILERS` — параметры передаются только через `OPTIONS` мейлера |
 | 404 на всём сайте, контейнер жив | Traefik не видит контейнер: проверьте `PROXY_NETWORK` и `traefik.enable=true` |
 | CSS/JS 404 в бою | не выполнился `collectstatic` — смотрите лог entrypoint |
+| Иконка в шапке не видна, а на вкладке есть | SVG внутри `<img>` разбирается как строгий XML: два дефиса подряд в комментарии ломают файл при коде ответа 200 |
 | Фото товаров 404 | `DJANGO_SERVE_MEDIA=False` при отсутствии nginx перед приложением |
 | `connection refused` к базе | `web` стартовал раньше `db` — должен спасать `depends_on: service_healthy` |
 | Письма не уходят | проверьте логин/секрет API-ключа, домен отправителя и SPF/DKIM |

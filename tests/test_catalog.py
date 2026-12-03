@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ElementTree
 from io import StringIO
+from pathlib import Path
 from typing import Any, Callable
 
 import pytest
+from django.conf import settings
 from django.db import connection
 from django.test import Client
 from django.urls import reverse
@@ -314,3 +317,26 @@ def test_catalog_page_declares_icons_and_logo_mark(client: Client) -> None:
     # работает только в одну строку, и многострочный молча печатается.
     assert "{#" not in html
     assert "{%" not in html
+
+
+def test_static_svg_files_are_valid_xml() -> None:
+    """Каждый SVG в static/ — валидный XML.
+
+    Браузеры многое прощают в HTML, но SVG внутри ``<img>`` разбирают как
+    строгий XML: один двойной дефис внутри комментария — и картинка молча
+    не показывается, хотя файл отдаётся с кодом 200. Ровно так и пропал
+    значок в шапке, пока комментарий в иконке содержал имена CSS-переменных.
+    """
+    svg_files = sorted((Path(settings.BASE_DIR) / "static").rglob("*.svg"))
+
+    assert svg_files, "в static/ не нашлось ни одного svg"
+    for path in svg_files:
+        ElementTree.parse(path)  # ParseError означает битый файл
+
+
+def test_icon_files_declared_in_the_page_exist() -> None:
+    """Каждая иконка из разметки действительно лежит в static/img."""
+    img_dir = Path(settings.BASE_DIR) / "static" / "img"
+
+    for name in ("favicon.svg", "favicon-32.png", "apple-touch-icon.png"):
+        assert (img_dir / name).is_file(), f"нет файла {name}"
