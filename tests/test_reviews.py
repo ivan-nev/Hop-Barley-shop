@@ -27,15 +27,15 @@ def test_review_requires_login(client: Client, product: Product) -> None:
     assert reverse("users:login") in response["Location"]
 
 
-def test_cannot_review_without_purchase(
+def test_cannot_review_without_order(
     logged_client: Client,
     product: Product,
 ) -> None:
-    """Купить не купил — отзыв не сохраняется, ошибка видна на форме."""
+    """Заказа не было — отзыв не сохраняется, ошибка видна на форме."""
     response = logged_client.post(review_url(product), {"rating": 5, "comment": "Класс"})
 
     assert response.status_code == 200
-    assert "только после покупки" in str(response.context["form"].errors)
+    assert "после оформления заказа" in str(response.context["form"].errors)
     assert Review.objects.count() == 0
 
 
@@ -73,6 +73,28 @@ def test_review_after_paid_order_is_allowed(
     logged_client.post(review_url(product), {"rating": 4, "comment": "Норм"})
 
     assert Review.objects.filter(product=product).count() == 1
+
+
+def test_review_right_after_checkout_is_allowed(
+    logged_client: Client,
+    make_order: Callable[..., Order],
+    product: Product,
+    user: Any,
+) -> None:
+    """Свежий заказ (ожидает оплаты) уже даёт право на отзыв.
+
+    Именно в этот статус попадает заказ сразу после оформления, поэтому
+    отзыв можно оставить, не дожидаясь оплаты и доставки.
+    """
+    make_order(product, status=Order.Status.PENDING)
+
+    response = logged_client.post(
+        review_url(product),
+        {"rating": 5, "comment": "Оформил и сразу написал"},
+    )
+
+    assert response.status_code == 302
+    assert Review.objects.filter(product=product, user=user).count() == 1
 
 
 def test_cancelled_order_does_not_give_review_right(

@@ -16,8 +16,8 @@ from users.models import User
 class Review(models.Model):
     """Отзыв пользователя о товаре.
 
-    Оставить отзыв можно только после покупки товара — правило проверяется
-    в :meth:`clean` и в :mod:`reviews.services`.
+    Оставить отзыв можно после оформления заказа с этим товаром — правило
+    проверяется в :meth:`clean` и в :mod:`reviews.services`.
     """
 
     product = models.ForeignKey(
@@ -63,7 +63,7 @@ class Review(models.Model):
         ]
 
     def clean(self) -> None:
-        """Проверяет, что пользователь действительно покупал товар."""
+        """Проверяет, что пользователь действительно заказывал товар."""
         super().clean()
         if not self._state.adding or not self.user_id or not self.product_id:
             return
@@ -75,7 +75,8 @@ class Review(models.Model):
             raise ValidationError(
                 {
                     "product": (
-                        "Оставить отзыв можно только после покупки этого товара."
+                        "Оставить отзыв можно после оформления заказа "
+                        "с этим товаром."
                     )
                 }
             )

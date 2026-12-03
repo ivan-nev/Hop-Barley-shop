@@ -220,7 +220,7 @@ class ReviewSerializer(serializers.ModelSerializer):
         product = self.context["product"]
         if not can_review(user, product):
             raise serializers.ValidationError(
-                "Отзывы можно оставить только после покупки товара."
+                "Отзыв можно оставить после оформления заказа с этим товаром."
             )
         if Review.objects.filter(product=product, user=user).exists():
             raise serializers.ValidationError("Вы уже оставили отзыв на этот товар.")

@@ -18,7 +18,7 @@ RATING_CHOICES: tuple[tuple[int, str], ...] = tuple(
 
 
 class ReviewForm(forms.ModelForm):
-    """Форма отзыва об уже купленном товаре.
+    """Форма отзыва об уже заказанном товаре.
 
     Автор и товар передаются в ``__init__``: форма сама проверяет право
     на отзыв и сама проставляет связи при сохранении, поэтому view
@@ -53,16 +53,16 @@ class ReviewForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
     def clean(self) -> dict[str, Any]:
-        """Проверяет, что пользователь действительно покупал этот товар.
+        """Проверяет, что пользователь заказывал этот товар.
 
         :return: очищенные данные формы.
-        :raises ValidationError: если покупки не было — ошибка покажется
+        :raises ValidationError: если заказа не было — ошибка покажется
             над формой, а не превратится в 500.
         """
         cleaned_data = super().clean() or {}
         if not can_review(self.user, self.product):
             raise forms.ValidationError(
-                "Оставить отзыв можно только после покупки этого товара."
+                "Оставить отзыв можно после оформления заказа с этим товаром."
             )
         return cleaned_data
 
